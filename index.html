@@ -2,9 +2,16 @@
 <html lang="fr">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Animeverse — anime & manga</title>
 <meta name="description" content="Tout l'univers anime et manga : sorties, planning des épisodes, prochaines sorties, favoris, rappels, récaps, trailers officiels et notes.">
+<meta name="theme-color" content="#0e0f15">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Animeverse">
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="icon-192.png">
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🌸</text></svg>">
 <style>
 :root{--bg:#0e0f15;--bg2:#161823;--bg3:#1f2231;--line:#2b2f42;--tx:#eceef6;--mu:#9aa0b8;--ac:#ff5c8a;--ac2:#7c6cff;--ok:#3ecf8e;--warn:#ffb347;--r:14px}
@@ -61,9 +68,12 @@ h1{font-size:28px;margin:6px 0 4px;letter-spacing:-.4px}h2{font-size:20px;margin
 .toast{position:fixed;right:16px;bottom:16px;z-index:50;display:flex;flex-direction:column;gap:8px}.toast div{background:var(--bg3);border:1px solid var(--ac);border-radius:12px;padding:12px 16px;max-width:340px;box-shadow:0 8px 30px rgba(0,0,0,.5)}
 .load{padding:50px;text-align:center;color:var(--mu)}
 select{background:var(--bg2);border:1px solid var(--line);border-radius:10px;padding:6px 10px}
+.ovw{display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:26px}.ovw>*{min-width:0}
 .kv{display:grid;grid-template-columns:auto 1fr;gap:4px 14px;font-size:14px}.kv dt{color:var(--mu)}.kv dd{margin:0}
 footer{border-top:1px solid var(--line);color:var(--mu);font-size:13px;text-align:center;padding:22px 16px}
-@media(max-width:720px){.det{grid-template-columns:1fr;margin-top:-120px}.det .cover{width:150px}.srch{margin-left:0;width:100%}.srch input{width:100%}.hero{height:200px}.grid{grid-template-columns:repeat(auto-fill,minmax(120px,1fr));gap:12px}.scroller{grid-auto-columns:125px}}
+.bnav{display:none}
+@media(max-width:860px){.ovw{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:720px){body{font-size:14px;-webkit-tap-highlight-color:transparent}.top{gap:8px;padding:8px 12px;padding-top:max(8px,env(safe-area-inset-top));flex-wrap:nowrap}.logo{font-size:17px}.srch{margin-left:auto;flex:1;min-width:0}.srch input{width:100%;padding:7px 12px}nav{display:none}main{padding:12px 12px calc(84px + env(safe-area-inset-bottom))}h1{font-size:23px}h2{font-size:17px;margin:22px 0 10px}.bnav{display:flex;position:fixed;left:0;right:0;bottom:0;z-index:30;background:rgba(14,15,21,.96);backdrop-filter:blur(10px);border-top:1px solid var(--line);padding:4px 2px calc(4px + env(safe-area-inset-bottom))}.bnav a{flex:1;display:flex;flex-direction:column;align-items:center;gap:1px;font-size:10.5px;font-weight:600;color:var(--mu);padding:5px 0;position:relative}.bnav a i{font-style:normal;font-size:20px;line-height:1.2}.bnav a.on{color:var(--tx)}.bnav a.on i{transform:scale(1.1)}.bnav .bdg{position:absolute;top:0;left:calc(50% + 6px)}.more-sheet{position:fixed;left:8px;right:8px;bottom:calc(66px + env(safe-area-inset-bottom));z-index:31;background:var(--bg3);border:1px solid var(--line);border-radius:16px;padding:6px;display:none;box-shadow:0 -8px 30px rgba(0,0,0,.5)}.more-sheet.open{display:block}.more-sheet a{display:block;padding:13px 14px;border-radius:10px;font-weight:600}.more-sheet a:active{background:var(--bg2)}.toast{bottom:calc(76px + env(safe-area-inset-bottom));left:12px;right:12px}.toast div{max-width:none}.det>div{padding-top:0!important}.det{gap:14px}.det .cover{width:130px}.hero{margin:-12px -12px 0}.btn{padding:10px 13px;font-size:13.5px}.sched{grid-template-columns:1fr}.panel{padding:12px}.kv{font-size:13px}.chars{grid-template-columns:1fr 1fr}.ch img{width:38px;height:52px}.ch{gap:7px}footer{padding-bottom:calc(84px + env(safe-area-inset-bottom))}.ep{gap:8px;padding:9px 10px}.tabs button{padding:10px 11px}.pill{padding:6px 12px}.det{grid-template-columns:minmax(0,1fr);margin-top:-120px}.det>*{min-width:0}html,body{overflow-x:hidden}.hero{height:200px}.grid{grid-template-columns:repeat(auto-fill,minmax(120px,1fr));gap:12px}.scroller{grid-auto-columns:125px}}
 </style>
 </head>
 <body>
@@ -75,8 +85,10 @@ footer{border-top:1px solid var(--line);color:var(--mu);font-size:13px;text-alig
  </nav>
  <form class="srch" id="sf"><input id="sq" type="search" placeholder="Rechercher un anime ou un manga…" autocomplete="off"></form>
 </div></header>
+<nav class="bnav" id="bnav"><a href="#/"><i>🏠</i>Accueil</a><a href="#/planning"><i>📅</i>Planning</a><a href="#/sorties"><i>⏳</i>Sorties</a><a href="#/favoris"><i>⭐</i>Favoris<span class="bdg" id="nfav2"></span></a><a href="#/rappels"><i>🔔</i>Rappels<span class="bdg" id="nrap2"></span></a><a href="#" id="morebtn"><i>☰</i>Plus</a></nav>
+<div class="more-sheet" id="more"><a href="#/saison">🌸 Saisons</a><a href="#/explorer">🔭 Explorer les anime</a><a href="#/manga">📚 Manga</a><a href="#/sorties?t=MANGA">📖 Prochains manga</a><a href="#" id="inst2" style="display:none">📲 Installer l'appli</a></div>
 <main id="app"><div class="load">Chargement…</div></main>
-<footer>Données : <a href="https://anilist.co" target="_blank" rel="noopener">AniList</a>, <a href="https://myanimelist.net" target="_blank" rel="noopener">MyAnimeList</a> (via Jikan), <a href="https://kitsu.app" target="_blank" rel="noopener">Kitsu</a>. Trailers : chaînes YouTube officielles référencées par AniList. Tes favoris et rappels restent dans ton navigateur.</footer>
+<footer>Données : <a href="https://anilist.co" target="_blank" rel="noopener">AniList</a>, <a href="https://myanimelist.net" target="_blank" rel="noopener">MyAnimeList</a> (via Jikan), <a href="https://kitsu.app" target="_blank" rel="noopener">Kitsu</a>. Trailers : chaînes YouTube officielles référencées par AniList. Tes favoris et rappels restent dans ton navigateur.<div id="instbox" style="margin-top:10px"></div></footer>
 <div class="toast" id="toast"></div>
 <script>
 "use strict";
@@ -130,7 +142,7 @@ function addRap(m,ep,at,all){let r=raps().filter(x=>!(x.id===m.id&&(all?x.all:!x
 function delRap(id,ep,all){LS.set("av_rap",raps().filter(x=>!(x.id===id&&(all?x.all:!x.all&&x.ep===ep))));badges()}
 const hasRap=(id,ep)=>raps().some(x=>x.id===id&&(ep==null?x.all:!x.all&&x.ep===ep));
 function askNotif(){if("Notification"in window&&Notification.permission==="default")Notification.requestPermission()}
-function badges(){const a=favs().length,b=raps().filter(r=>!r.done||r.all).length;$("#nfav").textContent=a||"";$("#nfav").style.display=a?"":"none";$("#nrap").textContent=b||"";$("#nrap").style.display=b?"":"none"}
+function badges(){const a=favs().length,b=raps().filter(r=>!r.done||r.all).length;$("#nfav").textContent=a||"";$("#nfav").style.display=a?"":"none";$("#nrap").textContent=b||"";$("#nrap").style.display=b?"":"none";for(const[i,v]of[["#nfav2",a],["#nrap2",b]]){$(i).textContent=v||"";$(i).style.display=v?"":"none"}}
 // vérifie les rappels chaque minute (et à l'ouverture) ; « tous les épisodes » passe tout seul au suivant
 async function checkRaps(){const r=raps();let ch=0;
   for(const x of r){if(x.at&&x.at<=now()&&!x.done){x.done=1;ch=1;notify(x)}}
@@ -140,7 +152,8 @@ async function checkRaps(){const r=raps();let ch=0;
   if(ch){LS.set("av_rap",r);badges()}}
 function notify(x){const msg=`${x.t}${x.ep?" — épisode "+x.ep:""} est sorti au Japon !`;
   toast("🔔 <b>"+esc(msg)+"</b><br><span class='mu sm'>Il arrive en général sur les plateformes (Crunchyroll, ADN…) dans l'heure.</span>",15000);
-  if("Notification"in window&&Notification.permission==="granted")try{new Notification("Animeverse",{body:msg,icon:x.img})}catch{}}
+  if("Notification"in window&&Notification.permission==="granted"){const o={body:msg,icon:x.img,badge:"icon-192.png",tag:"av-"+x.id+"-"+x.ep,data:{url:location.pathname+"#/anime/"+x.id}};
+   if(navigator.serviceWorker?.controller)navigator.serviceWorker.ready.then(r=>r.showNotification("Animeverse",o)).catch(()=>{});else try{new Notification("Animeverse",o)}catch{}}}
 // fichier agenda (.ics) : le téléphone ou Google Agenda prévient même site fermé
 function ics(m,list){const p=n=>String(n).padStart(2,"0"),d=t=>{const x=new Date(t*1000);return x.getUTCFullYear()+p(x.getUTCMonth()+1)+p(x.getUTCDate())+"T"+p(x.getUTCHours())+p(x.getUTCMinutes())+"00Z"};
   const T=title(m).replace(/[,;\\]/g," ");
@@ -301,7 +314,7 @@ async function fiche(a,q,type){const id=+a[0],tab=q.get("o")||"apercu";
   if(tab==="apercu"){const rk=(m.rankings||[]).filter(r=>r.allTime||r.year).slice(0,4),tags=(m.tags||[]).filter(t=>!t.isAdult&&!t.isMediaSpoiler&&t.rank>=60).slice(0,12);
    const rel=(m.relations?.edges||[]).filter(e=>safe(e.node)&&["PREQUEL","SEQUEL","PARENT","SIDE_STORY","SPIN_OFF","ADAPTATION","ALTERNATIVE"].includes(e.relationType));
    const recs=(m.recommendations?.nodes||[]).map(x=>x.mediaRecommendation).filter(x=>x&&safe(x));
-   box.innerHTML=`<div style="display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:26px" class="ovw">
+   box.innerHTML=`<div class="ovw">
     <div><h2 style="margin-top:0">Synopsis</h2><div class="syn">${esc(strip(m.description))||"<span class='mu'>Pas encore de synopsis.</span>"}</div>
      ${m.description?`<p class="xs mu">Synopsis officiel (en anglais, source AniList). <a href="https://translate.google.com/?sl=en&tl=fr&op=translate&text=${encodeURIComponent(strip(m.description).slice(0,4500))}" target="_blank" rel="noopener" style="color:var(--ac)">Traduire en français</a></p>`:""}
      ${tags.length?`<div class="row" style="margin-top:10px">${tags.map(t=>`<span class="pill" style="cursor:default;font-weight:500">${esc(t.name)}</span>`).join("")}</div>`:""}
@@ -311,7 +324,7 @@ async function fiche(a,q,type){const id=+a[0],tab=q.get("o")||"apercu";
      ${[["Format",tr("format",m.format)],[isM?"Chapitres":"Épisodes",isM?m.chapters:m.episodes],["Volumes",isM?m.volumes:null],["Durée",m.duration?m.duration+" min":""],["Début",dateOf(m.startDate)],["Fin",dateOf(m.endDate)],["Saison",m.season?tr("season",m.season)+" "+m.seasonYear:""],["Studio",studio],["Source",tr("source",m.source)],["Pays",{JP:"Japon",KR:"Corée",CN:"Chine",TW:"Taïwan"}[m.countryOfOrigin]||m.countryOfOrigin],
        ...(m.staff?.edges||[]).slice(0,3).map(e=>[e.role,e.node.name.full]),["Popularité",m.popularity?.toLocaleString("fr-FR")+" membres"],["Hashtag",m.hashtag]].filter(x=>x[1]).map(([k,v])=>`<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join("")}</dl>
      ${rk.length?`<div style="margin-top:12px">${rk.map(r=>`<div class="sm">🏅 #${r.rank} ${r.type==="RATED"?"mieux noté":"plus populaire"}${r.allTime?" de tous les temps":r.season?" "+tr("season",r.season).toLowerCase()+" "+r.year:" "+r.year}</div>`).join("")}</div>`:""}</div></div>`;
-   if(innerWidth<800)box.querySelector(".ovw").style.gridTemplateColumns="1fr"}
+}
   else if(tab==="episodes"){
    box.innerHTML=up.length?`<p class="mu sm" style="margin-top:0">${up.length} épisode${up.length>1?"s":""} à venir. Heures de sortie au Japon, converties à ton heure. Clique sur 🔔 pour un rappel sur un épisode précis.</p>
     <div class="panel" style="padding:4px 0">${up.map(e=>`<div class="ep"><div style="font-weight:800;width:60px">Ép. ${e.episode}</div><div style="flex:1">${fmtD(e.airingAt)}<div class="sm mu">${until(e.airingAt)}</div></div>
@@ -365,13 +378,26 @@ async function recapTab(m,box){box.innerHTML=`<div class="load">Reconstitution d
 const routes={"":home,planning,saison,sorties,explorer:(a,q)=>explorer(a,q,"ANIME"),manga:(a,q)=>a[0]?fiche(a,q,"MANGA"):explorer(a,q,"MANGA"),anime:(a,q)=>fiche(a,q,"ANIME"),search,favoris,rappels};
 let seq=0;
 async function route(){const h=location.hash.slice(2),[p,qs]=h.split("?"),parts=p.split("/").filter(Boolean),r=parts.shift()||"",q=new URLSearchParams(qs||"");
-  const my=++seq;document.querySelectorAll("#nav a").forEach(a=>a.classList.toggle("on",a.getAttribute("href").slice(2).split("?")[0]===r));
+  const my=++seq;$("#more").classList.remove("open");document.querySelectorAll("#nav a,#bnav a").forEach(a=>a.classList.toggle("on",a.getAttribute("href").slice(2).split("?")[0]===r));
   const same=app.dataset.page===r+"/"+(parts[0]||"")&&r.match(/anime|manga/)&&parts[0];
   if(!same){app.innerHTML=`<div class="load">Chargement…</div>`;scrollTo(0,0)}
   try{await (routes[r]||home)(parts,q)}catch(e){if(my===seq)app.innerHTML=err(e)}
   app.dataset.page=r+"/"+(parts[0]||"")}
 addEventListener("hashchange",route);
 $("#sf").onsubmit=e=>{e.preventDefault();const v=$("#sq").value.trim();if(v)location.hash="#/search?q="+encodeURIComponent(v)};
+$("#morebtn").onclick=e=>{e.preventDefault();$("#more").classList.toggle("open")};
+document.addEventListener("click",e=>{if(!e.target.closest("#more,#morebtn"))$("#more").classList.remove("open")});
+// appli installable : bouton Android/PC, mode d'emploi iPhone
+if("serviceWorker"in navigator&&location.protocol!=="file:")navigator.serviceWorker.register("sw.js").catch(()=>{});
+let instEv=null;const standalone=matchMedia("(display-mode: standalone)").matches||navigator.standalone;
+const ios=/iphone|ipad|ipod/i.test(navigator.userAgent);
+function instUI(){const box=$("#instbox");if(standalone){box.innerHTML="";return}
+  if(instEv){box.innerHTML=`<button class="btn pr" id="instb">📲 Installer l'appli Animeverse</button>`;$("#inst2").style.display="";$("#instb").onclick=doInst}
+  else if(ios)box.innerHTML=`📲 Sur iPhone : appuie sur <b>Partager</b> ⬆️ puis <b>« Sur l'écran d'accueil »</b> pour avoir Animeverse comme une appli.`}
+async function doInst(e){e?.preventDefault();if(!instEv)return;instEv.prompt();await instEv.userChoice;instEv=null;$("#inst2").style.display="none";instUI()}
+$("#inst2").onclick=doInst;
+addEventListener("beforeinstallprompt",e=>{e.preventDefault();instEv=e;instUI()});
+instUI();
 badges();route();checkRaps();setInterval(checkRaps,60000);
 // comptes à rebours rafraîchis sans recharger
 setInterval(()=>{if(document.hidden)return;const r=location.hash.slice(2).split("?")[0];if(r==="rappels")route()},60000);
