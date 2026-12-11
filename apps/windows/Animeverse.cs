@@ -1,122 +1,265 @@
-// Animeverse pour Windows : vit à côté de l'horloge et prévient des sorties d'épisodes, même site fermé.
-// Les favoris et rappels arrivent du site (bouton « Connecter l'appli Windows ») via http://127.0.0.1:47615.
-// Compilé avec le compilateur C# fourni avec Windows (voir build.cmd), sans aucune dépendance.
+// Animeverse pour Windows : vraie appli avec sa fenêtre (moteur Edge WebView2 intégré à Windows),
+// une icône à côté de l'horloge et des notifications Windows, même fenêtre fermée.
+// Un seul fichier Animeverse.exe : au premier lancement il s'installe dans %LOCALAPPDATA%\Programs\Animeverse
+// (raccourcis menu Démarrer et Bureau, lancement avec Windows). L'interface est embarquée dans l'exe.
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Drawing;
 using System.IO;
 using System.Net;
-using System.Net.Sockets;
+using System.Reflection;
+using System.Runtime.CompilerServices;
 using System.Text;
 using System.Threading;
 using System.Web.Script.Serialization;
 using System.Windows.Forms;
 using Microsoft.Win32;
 
-[assembly: System.Reflection.AssemblyTitle("Animeverse")]
-[assembly: System.Reflection.AssemblyProduct("Animeverse")]
-[assembly: System.Reflection.AssemblyDescription("Notifications des sorties d'épisodes de tes anime favoris")]
-[assembly: System.Reflection.AssemblyVersion("1.0.0.0")]
-[assembly: System.Reflection.AssemblyFileVersion("1.0.0.0")]
+[assembly: AssemblyTitle("Animeverse")]
+[assembly: AssemblyProduct("Animeverse")]
+[assembly: AssemblyDescription("Anime et manga : sorties, planning, favoris et notifications")]
+[assembly: AssemblyVersion("1.0.0.0")]
+[assembly: AssemblyFileVersion("1.0.0.0")]
 
 namespace Animeverse
 {
     static class Program
     {
+        public const string Version = "1.0.0";
+        public static string Test = Environment.GetEnvironmentVariable("ANIMEVERSE_TEST") ?? "";
+        public static string InstallDir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Programs", "Animeverse");
+        public static string DataDir, BinDir, UiDir;
+
         [STAThread]
         static void Main(string[] args)
         {
+            Application.EnableVisualStyles();
+            DataDir = Test != "" ? Path.Combine(Test, "data") : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Animeverse");
+            string exe = Application.ExecutablePath;
+            bool installed = Test != "" || string.Equals(Path.GetDirectoryName(exe).TrimEnd('\\'), InstallDir.TrimEnd('\\'), StringComparison.OrdinalIgnoreCase);
+            if (Array.IndexOf(args, "--uninstall") >= 0) { QuitRunning(); Uninstall(); return; }
+            if (!installed) { Install(exe); return; }
+
             bool created;
-            using (Mutex mx = new Mutex(true, "Animeverse-notifications-1", out created))
+            using (Mutex mx = new Mutex(true, "Animeverse-app-1", out created))
             {
-                if (!created) { App.OpenUrl(App.Site + "#/appli"); return; }
-                Application.EnableVisualStyles();
-                Application.Run(new App(args));
+                if (!created) { Signal(); return; }
+                BinDir = Path.Combine(Test != "" ? Test : InstallDir, "bin");
+                UiDir = Path.Combine(BinDir, "ui");
+                Extract();
+                AppDomain.CurrentDomain.AssemblyResolve += delegate(object s, ResolveEventArgs e)
+                {
+                    string f = Path.Combine(BinDir, new AssemblyName(e.Name).Name + ".dll");
+                    return File.Exists(f) ? Assembly.LoadFrom(f) : null;
+                };
+                Run(Array.IndexOf(args, "--hidden") >= 0);
             }
+        }
+
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        static void Run(bool hidden) { Application.Run(new AppCtx(hidden)); }
+
+        // ferme l'appli déjà lancée (mise à jour, désinstallation)
+        public static void QuitRunning()
+        {
+            try { using (EventWaitHandle ev = EventWaitHandle.OpenExisting("Animeverse-quit-1")) { ev.Set(); Thread.Sleep(2000); } } catch { }
+        }
+
+        // une 2e ouverture (raccourci) : réveille la fenêtre de l'appli déjà lancée
+        static void Signal()
+        {
+            try { using (EventWaitHandle ev = EventWaitHandle.OpenExisting("Animeverse-show-1")) ev.Set(); } catch { }
+        }
+
+        // fichiers embarqués (moteur WebView2 + interface) copiés dans bin\ à chaque nouvelle version
+        static void Extract()
+        {
+            string vf = Path.Combine(BinDir, "version.txt");
+            if (File.Exists(vf) && File.ReadAllText(vf) == Version && File.Exists(Path.Combine(UiDir, "index.html"))) return;
+            Directory.CreateDirectory(UiDir);
+            Assembly a = Assembly.GetExecutingAssembly();
+            foreach (string r in a.GetManifestResourceNames())
+            {
+                if (!r.StartsWith("av/")) continue;
+                string rel = r.Substring(3).Replace('/', '\\');
+                string dst = Path.Combine(BinDir, rel);
+                Directory.CreateDirectory(Path.GetDirectoryName(dst));
+                using (Stream s = a.GetManifestResourceStream(r)) using (FileStream f = File.Create(dst)) s.CopyTo(f);
+            }
+            File.WriteAllText(vf, Version);
+        }
+
+        // installation : copie l'exe, crée les raccourcis, lancement avec Windows, puis ouvre l'appli
+        static void Install(string exe)
+        {
+            try
+            {
+                Directory.CreateDirectory(InstallDir);
+                string dst = Path.Combine(InstallDir, "Animeverse.exe");
+                for (int i = 0; ; i++)
+                {
+                    try { File.Copy(exe, dst, true); break; }
+                    catch (IOException)
+                    {
+                        if (i == 0) { QuitRunning(); continue; }
+                        if (MessageBox.Show("Animeverse est déjà ouvert. Ferme-le (clic droit sur l'icône fleur à côté de l'horloge → Quitter), puis clique sur Réessayer.",
+                            "Mise à jour d'Animeverse", MessageBoxButtons.RetryCancel, MessageBoxIcon.Information) != DialogResult.Retry) return;
+                    }
+                }
+                try { Directory.Delete(Path.Combine(InstallDir, "bin"), true); } catch { }
+                Shortcut(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Programs), "Animeverse.lnk"), dst);
+                Shortcut(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory), "Animeverse.lnk"), dst);
+                using (RegistryKey k = Registry.CurrentUser.CreateSubKey(@"Software\Microsoft\Windows\CurrentVersion\Run"))
+                    k.SetValue("Animeverse", "\"" + dst + "\" --hidden");
+                // désinstallation propre depuis « Applications installées » de Windows
+                using (RegistryKey k = Registry.CurrentUser.CreateSubKey(@"Software\Microsoft\Windows\CurrentVersion\Uninstall\Animeverse"))
+                {
+                    k.SetValue("DisplayName", "Animeverse");
+                    k.SetValue("DisplayVersion", Version);
+                    k.SetValue("Publisher", "Animeverse");
+                    k.SetValue("DisplayIcon", dst);
+                    k.SetValue("InstallLocation", InstallDir);
+                    k.SetValue("UninstallString", "\"" + dst + "\" --uninstall");
+                    k.SetValue("NoModify", 1); k.SetValue("NoRepair", 1);
+                }
+                Process.Start(dst);
+            }
+            catch (Exception e)
+            {
+                MessageBox.Show("Installation impossible : " + e.Message, "Animeverse", MessageBoxButtons.OK, MessageBoxIcon.Error);
+            }
+        }
+
+        public static void Uninstall()
+        {
+            if (MessageBox.Show("Désinstaller Animeverse ? Tes favoris de l'appli seront supprimés (pense à les exporter avant).", "Animeverse",
+                MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;
+            try { using (RegistryKey k = Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Run", true)) if (k != null) k.DeleteValue("Animeverse", false); } catch { }
+            try { Registry.CurrentUser.DeleteSubKeyTree(@"Software\Microsoft\Windows\CurrentVersion\Uninstall\Animeverse", false); } catch { }
+            try { File.Delete(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Programs), "Animeverse.lnk")); } catch { }
+            try { File.Delete(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory), "Animeverse.lnk")); } catch { }
+            try { Directory.Delete(DataDir, true); } catch { }
+            // l'exe ne peut pas s'effacer lui-même pendant qu'il tourne : effacé juste après
+            Process.Start(new ProcessStartInfo("cmd.exe", "/c timeout /t 2 >nul & rmdir /s /q \"" + InstallDir + "\"") { WindowStyle = ProcessWindowStyle.Hidden, CreateNoWindow = true });
+            MessageBox.Show("Animeverse est désinstallé.", "Animeverse");
+        }
+
+        static void Shortcut(string lnk, string target)
+        {
+            try
+            {
+                Type t = Type.GetTypeFromProgID("WScript.Shell");
+                object sh = Activator.CreateInstance(t);
+                object sc = t.InvokeMember("CreateShortcut", BindingFlags.InvokeMethod, null, sh, new object[] { lnk });
+                Type st = sc.GetType();
+                st.InvokeMember("TargetPath", BindingFlags.SetProperty, null, sc, new object[] { target });
+                st.InvokeMember("WorkingDirectory", BindingFlags.SetProperty, null, sc, new object[] { Path.GetDirectoryName(target) });
+                st.InvokeMember("Description", BindingFlags.SetProperty, null, sc, new object[] { "Animeverse : anime et manga" });
+                st.InvokeMember("Save", BindingFlags.InvokeMethod, null, sc, null);
+            }
+            catch { }
         }
     }
 
     class Ev { public int id; public int ep; public long at; public string t; }
 
-    class App : ApplicationContext
+    class AppCtx : ApplicationContext
     {
-        public const string Site = "https://soukoumi.github.io/animeverse/";
-        public const int Port = 47615;
-        static readonly string[] Origins = { "https://soukoumi.github.io", "http://localhost:8010", "http://127.0.0.1:8010" };
         const string RunKey = @"Software\Microsoft\Windows\CurrentVersion\Run";
-
         readonly NotifyIcon tray;
-        readonly System.Windows.Forms.Timer tick;
         readonly SynchronizationContext ui;
         readonly JavaScriptSerializer js = new JavaScriptSerializer();
-        readonly string dir;
         readonly object lk = new object();
+        MainForm form;
         string syncJson = "{}";
         List<Ev> events = new List<Ev>();
         Dictionary<string, long> done = new Dictionary<string, long>();
-        string clickUrl = Site;
+        Dictionary<string, object> settings = new Dictionary<string, object>();
+        string clickHash = "";
         DateTime lastRefresh = DateTime.MinValue;
         bool refreshing;
         ToolStripMenuItem nextItem, autoItem;
+        public static AppCtx Me;
 
-        public App(string[] args)
+        public AppCtx(bool hidden)
         {
-            ui = SynchronizationContext.Current ?? new WindowsFormsSynchronizationContext();
-            ServicePointManager.SecurityProtocol = (SecurityProtocolType)3072; // TLS 1.2
+            Me = this;
+            ui = new WindowsFormsSynchronizationContext();
+            ServicePointManager.SecurityProtocol = (SecurityProtocolType)3072;
             js.MaxJsonLength = 20 * 1024 * 1024;
-            dir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Animeverse");
-            bool first = !Directory.Exists(dir);
-            Directory.CreateDirectory(dir);
+            Directory.CreateDirectory(Program.DataDir);
             Load();
 
             tray = new NotifyIcon();
             tray.Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath);
             tray.Text = "Animeverse";
             tray.Visible = true;
-            tray.BalloonTipClicked += delegate { OpenUrl(clickUrl); };
-            tray.DoubleClick += delegate { OpenUrl(Site); };
+            tray.BalloonTipClicked += delegate { ShowWin(clickHash); };
+            tray.MouseClick += delegate(object s, MouseEventArgs e) { if (e.Button == MouseButtons.Left) ShowWin(""); };
             ContextMenuStrip m = new ContextMenuStrip();
-            m.Items.Add("Ouvrir Animeverse", null, delegate { OpenUrl(Site); }).Font = new Font(m.Font, FontStyle.Bold);
-            m.Items.Add("Mes rappels et réglages", null, delegate { OpenUrl(Site + "#/appli"); });
-            m.Items.Add(new ToolStripSeparator());
-            nextItem = new ToolStripMenuItem("Aucun épisode prévu") { Enabled = false };
+            ToolStripItem open = m.Items.Add("Ouvrir Animeverse", null, delegate { ShowWin(""); });
+            open.Font = new Font(m.Font, FontStyle.Bold);
+            nextItem = new ToolStripMenuItem("Aucun épisode prévu");
+            nextItem.Click += delegate { Ev n = Next(); if (n != null) ShowWin("#/anime/" + n.id); };
             m.Items.Add(nextItem);
+            m.Items.Add(new ToolStripSeparator());
             m.Items.Add("Vérifier maintenant", null, delegate { Refresh(true); });
-            m.Items.Add("Tester une notification", null, delegate { Show("Animeverse", "Les notifications marchent ! Tu seras prévenu à chaque sortie d'épisode.", Site + "#/appli"); });
-            autoItem = new ToolStripMenuItem("Lancer au démarrage de Windows", null, delegate { SetAuto(!IsAuto()); autoItem.Checked = IsAuto(); });
+            m.Items.Add("Tester une notification", null, delegate { TestNotif(); });
+            autoItem = new ToolStripMenuItem("Lancer au démarrage de Windows", null, delegate { SetAuto(!IsAuto()); });
             m.Items.Add(autoItem);
             m.Items.Add(new ToolStripSeparator());
-            m.Items.Add("Quitter", null, delegate { tray.Visible = false; ExitThread(); });
+            m.Items.Add("Quitter", null, delegate { Quit(); });
             m.Opening += delegate { autoItem.Checked = IsAuto(); UpdateNext(); };
             tray.ContextMenuStrip = m;
 
-            bool test = Array.IndexOf(args, "--test") >= 0; // essai : pas de démarrage auto, pas de navigateur
-            if (first && !test) SetAuto(true);
-            Thread th = new Thread(Serve);
-            th.IsBackground = true;
-            th.Start();
+            // une 2e ouverture de l'appli réveille cette fenêtre
+            EventWaitHandle showEv = new EventWaitHandle(false, EventResetMode.AutoReset, "Animeverse-show-1");
+            Thread w = new Thread(delegate() { while (true) { showEv.WaitOne(); ui.Post(delegate { ShowWin(""); }, null); } });
+            w.IsBackground = true; w.Start();
+            EventWaitHandle quitEv = new EventWaitHandle(false, EventResetMode.AutoReset, "Animeverse-quit-1");
+            Thread q = new Thread(delegate() { quitEv.WaitOne(); ui.Post(delegate { Quit(); }, null); });
+            q.IsBackground = true; q.Start();
 
-            tick = new System.Windows.Forms.Timer();
+            System.Windows.Forms.Timer tick = new System.Windows.Forms.Timer();
             tick.Interval = 30000;
             tick.Tick += delegate { Check(); if ((DateTime.Now - lastRefresh).TotalMinutes > 60) Refresh(false); };
             tick.Start();
             Check();
             Refresh(false);
-
-            bool quiet = Array.IndexOf(args, "--tray") >= 0;
-            if (test) { }
-            else if (first) OpenUrl(Site + "#/appli?pc=1");
-            else if (!quiet) Show("Animeverse est lancé", "Je surveille les sorties de tes favoris, ici à côté de l'horloge.", Site + "#/appli");
+            if (!hidden) ShowWin("");
         }
 
-        // ---------- état sauvegardé dans %APPDATA%\Animeverse
-        string P(string f) { return Path.Combine(dir, f); }
+        // ---------- fenêtre (créée seulement quand on l'ouvre : au démarrage de Windows, seule l'icône tourne)
+        public void ShowWin(string hash)
+        {
+            if (form == null || form.IsDisposed) { form = new MainForm(this, hash); form.Show(); }
+            else
+            {
+                if (hash != "") form.Go(hash);
+                form.Show();
+                if (form.WindowState == FormWindowState.Minimized) form.WindowState = FormWindowState.Normal;
+                form.Activate();
+            }
+        }
+        public void FormClosedToTray()
+        {
+            if (!settings.ContainsKey("toldTray"))
+            {
+                settings["toldTray"] = true; SaveAll();
+                Notify("Animeverse reste ouvert", "Je suis à côté de l'horloge pour te prévenir des sorties. Clic droit sur l'icône pour quitter.", "#/appli");
+            }
+        }
+        public void Quit() { tray.Visible = false; if (form != null) form.ReallyClose(); ExitThread(); Environment.Exit(0); }
+
+        // ---------- données
+        string P(string f) { return Path.Combine(Program.DataDir, f); }
         void Load()
         {
             try { if (File.Exists(P("sync.json"))) syncJson = File.ReadAllText(P("sync.json"), Encoding.UTF8); } catch { }
             try { if (File.Exists(P("events.json"))) events = js.Deserialize<List<Ev>>(File.ReadAllText(P("events.json"), Encoding.UTF8)) ?? new List<Ev>(); } catch { }
             try { if (File.Exists(P("done.json"))) done = js.Deserialize<Dictionary<string, long>>(File.ReadAllText(P("done.json"), Encoding.UTF8)) ?? new Dictionary<string, long>(); } catch { }
+            try { if (File.Exists(P("settings.json"))) settings = js.Deserialize<Dictionary<string, object>>(File.ReadAllText(P("settings.json"), Encoding.UTF8)) ?? new Dictionary<string, object>(); } catch { }
         }
         void SaveAll()
         {
@@ -127,49 +270,46 @@ namespace Animeverse
                     File.WriteAllText(P("sync.json"), syncJson, Encoding.UTF8);
                     File.WriteAllText(P("events.json"), js.Serialize(events), Encoding.UTF8);
                     File.WriteAllText(P("done.json"), js.Serialize(done), Encoding.UTF8);
+                    File.WriteAllText(P("settings.json"), js.Serialize(settings), Encoding.UTF8);
                 }
                 catch { }
             }
         }
         static long Now() { return (long)(DateTime.UtcNow - new DateTime(1970, 1, 1)).TotalSeconds; }
 
-        // ---------- démarrage avec Windows (clé « Run » de l'utilisateur, désactivable dans le menu)
-        bool IsAuto()
+        public bool IsAuto()
         {
             using (RegistryKey k = Registry.CurrentUser.OpenSubKey(RunKey)) { return k != null && k.GetValue("Animeverse") != null; }
         }
-        void SetAuto(bool on)
+        public void SetAuto(bool on)
         {
+            if (Program.Test != "") return;
             try
             {
-                using (RegistryKey k = Registry.CurrentUser.OpenSubKey(RunKey, true))
+                using (RegistryKey k = Registry.CurrentUser.CreateSubKey(RunKey))
                 {
-                    if (on) k.SetValue("Animeverse", "\"" + Application.ExecutablePath + "\" --tray");
+                    if (on) k.SetValue("Animeverse", "\"" + Application.ExecutablePath + "\" --hidden");
                     else k.DeleteValue("Animeverse", false);
                 }
             }
             catch { }
         }
 
-        public static void OpenUrl(string u)
-        {
-            try { Process.Start(new ProcessStartInfo(u) { UseShellExecute = true }); } catch { }
-        }
-
-        void Show(string title, string text, string url)
+        // ---------- notifications Windows
+        public void Notify(string title, string text, string hash)
         {
             ui.Post(delegate
             {
-                clickUrl = url;
+                clickHash = hash;
                 tray.BalloonTipTitle = title;
                 tray.BalloonTipText = text;
                 tray.BalloonTipIcon = ToolTipIcon.None;
                 tray.ShowBalloonTip(10000);
             }, null);
         }
+        public void TestNotif() { Notify("Animeverse", "Les notifications marchent ! Tu seras prévenu à chaque sortie d'épisode.", "#/appli"); }
 
-        // ---------- épisodes sortis : une notification (regroupée s'il y en a plusieurs)
-        void Check()
+        public void Check()
         {
             long now = Now();
             List<Ev> hit = new List<Ev>();
@@ -178,11 +318,7 @@ namespace Animeverse
                 foreach (Ev e in events)
                 {
                     string key = e.id + ":" + e.ep;
-                    if (e.at <= now && !done.ContainsKey(key))
-                    {
-                        done[key] = e.at;
-                        if (now - e.at < 12 * 3600) hit.Add(e); // PC éteint plus de 12 h : on ne ressort pas les vieux épisodes
-                    }
+                    if (e.at <= now && !done.ContainsKey(key)) { done[key] = e.at; if (now - e.at < 12 * 3600) hit.Add(e); }
                 }
                 events.RemoveAll(e => e.at < now - 2 * 86400);
                 List<string> old = new List<string>();
@@ -191,29 +327,53 @@ namespace Animeverse
             }
             if (hit.Count == 0) return;
             SaveAll();
-            if (hit.Count == 1)
-                Show(hit[0].t, "L'épisode " + hit[0].ep + " vient d'être diffusé au Japon.", Site + "#/anime/" + hit[0].id);
+            if (hit.Count == 1) Notify(hit[0].t, "L'épisode " + hit[0].ep + " vient d'être diffusé au Japon.", "#/anime/" + hit[0].id);
             else
             {
                 StringBuilder sb = new StringBuilder();
                 foreach (Ev e in hit) sb.Append("• " + e.t + " — ép. " + e.ep + "\n");
-                Show(hit.Count + " nouveaux épisodes diffusés au Japon", sb.ToString().Trim(), Site + "#/planning?f=1");
+                Notify(hit.Count + " nouveaux épisodes diffusés au Japon", sb.ToString().Trim(), "#/planning?f=1");
             }
             UpdateNext();
         }
+        // pour l'essai automatique : un épisode « tout juste sorti »
+        public bool SimulateAired()
+        {
+            lock (lk) { events.Add(new Ev { id = 113415, ep = 99, at = Now() - 30, t = "JUJUTSU KAISEN (test)" }); }
+            Check();
+            lock (lk) { return done.ContainsKey("113415:99"); }
+        }
 
+        Ev Next()
+        {
+            Ev n = null; long now = Now();
+            lock (lk) { foreach (Ev e in events) if (e.at > now && (n == null || e.at < n.at)) n = e; }
+            return n;
+        }
+        public int Upcoming() { long now = Now(); lock (lk) { return events.FindAll(e => e.at > now).Count; } }
         void UpdateNext()
         {
-            Ev n = null;
-            long now = Now();
-            lock (lk) { foreach (Ev e in events) if (e.at > now && (n == null || e.at < n.at)) n = e; }
-            string txt = n == null ? "Aucun épisode prévu pour tes favoris" : "Prochain : " + Cut(n.t, 28) + " ép. " + n.ep + " — " + DateTimeOffset.FromUnixTimeSeconds(n.at).LocalDateTime.ToString("ddd d MMM HH:mm", new System.Globalization.CultureInfo("fr-FR"));
-            ui.Post(delegate { nextItem.Text = txt; tray.Text = Cut(n == null ? "Animeverse" : "Animeverse — prochain : " + n.t + " ép. " + n.ep, 63); }, null);
+            Ev n = Next();
+            string when = n == null ? "" : DateTimeOffset.FromUnixTimeSeconds(n.at).LocalDateTime.ToString("ddd d MMM HH:mm", new System.Globalization.CultureInfo("fr-FR"));
+            ui.Post(delegate
+            {
+                nextItem.Text = n == null ? "Aucun épisode prévu pour tes favoris" : "Prochain : " + Cut(n.t, 28) + " ép. " + n.ep + " — " + when;
+                nextItem.Enabled = n != null;
+                tray.Text = Cut(n == null ? "Animeverse" : "Animeverse — prochain : " + n.t + " ép. " + n.ep, 63);
+            }, null);
         }
         static string Cut(string s, int n) { return s.Length > n ? s.Substring(0, n - 1) + "…" : s; }
 
+        public void SetSync(string json)
+        {
+            js.Deserialize<Dictionary<string, object>>(json);
+            lock (lk) { syncJson = json; }
+            SaveAll();
+            Refresh(false);
+        }
+
         // ---------- AniList : dates des prochains épisodes des favoris et rappels
-        void Refresh(bool manual)
+        public void Refresh(bool manual)
         {
             if (refreshing) return;
             refreshing = true;
@@ -225,8 +385,8 @@ namespace Animeverse
                     Dictionary<string, object> s;
                     lock (lk) { s = js.Deserialize<Dictionary<string, object>>(syncJson) ?? new Dictionary<string, object>(); }
                     bool nf = !s.ContainsKey("nf") || !(s["nf"] is bool) || (bool)s["nf"];
-                    Dictionary<int, string> follow = new Dictionary<int, string>();   // tous les épisodes
-                    List<Dictionary<string, object>> single = new List<Dictionary<string, object>>(); // un épisode précis
+                    Dictionary<int, string> follow = new Dictionary<int, string>();
+                    List<Dictionary<string, object>> single = new List<Dictionary<string, object>>();
                     if (nf && s.ContainsKey("favs") && s["favs"] is System.Collections.ArrayList)
                         foreach (object o in (System.Collections.ArrayList)s["favs"]) { Dictionary<string, object> f = o as Dictionary<string, object>; if (f != null && f.ContainsKey("id")) follow[Convert.ToInt32(f["id"])] = Str(f, "t"); }
                     if (s.ContainsKey("raps") && s["raps"] is System.Collections.ArrayList)
@@ -239,7 +399,6 @@ namespace Animeverse
                         }
                     List<int> ids = new List<int>(follow.Keys);
                     foreach (Dictionary<string, object> r in single) { int id = Convert.ToInt32(r["id"]); if (!ids.Contains(id)) ids.Add(id); }
-
                     List<Ev> fresh = new List<Ev>();
                     for (int i = 0; i < ids.Count; i += 50)
                     {
@@ -258,7 +417,7 @@ namespace Animeverse
                                 int ep = Convert.ToInt32(nd["episode"]); long at = Convert.ToInt64(nd["airingAt"]);
                                 bool want = follow.ContainsKey(id);
                                 foreach (Dictionary<string, object> r in single) if (Convert.ToInt32(r["id"]) == id && r.ContainsKey("ep") && r["ep"] != null && Convert.ToInt32(r["ep"]) == ep) want = true;
-                                if (want) fresh.Add(new Ev { id = id, ep = ep, at = at, t = t });
+                                if (want && !fresh.Exists(x => x.id == id && x.ep == ep)) fresh.Add(new Ev { id = id, ep = ep, at = at, t = t });
                             }
                         }
                         Thread.Sleep(800);
@@ -266,7 +425,6 @@ namespace Animeverse
                     long now = Now();
                     lock (lk)
                     {
-                        // on garde les épisodes tout juste sortis pas encore notifiés (AniList ne les liste plus)
                         foreach (Ev e in events)
                             if (e.at <= now && !done.ContainsKey(e.id + ":" + e.ep) && !fresh.Exists(x => x.id == e.id && x.ep == e.ep)
                                 && (follow.ContainsKey(e.id) || single.Exists(r => Convert.ToInt32(r["id"]) == e.id))) fresh.Add(e);
@@ -274,11 +432,11 @@ namespace Animeverse
                     }
                     SaveAll();
                     UpdateNext();
-                    if (manual) Show("Animeverse", fresh.Count == 0 ? "Aucun épisode à venir pour tes favoris et rappels." : fresh.FindAll(e => e.at > now).Count + " épisodes à venir surveillés.", Site + "#/appli");
+                    if (manual) Notify("Animeverse", fresh.Count == 0 ? "Aucun épisode à venir pour tes favoris et rappels." : Upcoming() + " épisodes à venir surveillés.", "#/appli");
                 }
                 catch (Exception ex)
                 {
-                    if (manual) Show("Animeverse", "Impossible de joindre AniList pour l'instant (" + ex.Message + "). Je réessaie plus tard.", Site);
+                    if (manual) Notify("Animeverse", "Impossible de joindre AniList pour l'instant (" + ex.Message + "). Je réessaie plus tard.", "");
                 }
                 finally { refreshing = false; }
             });
@@ -287,102 +445,11 @@ namespace Animeverse
         static string Post(string url, string body)
         {
             HttpWebRequest rq = (HttpWebRequest)WebRequest.Create(url);
-            rq.Method = "POST"; rq.ContentType = "application/json"; rq.Accept = "application/json"; rq.UserAgent = "Animeverse-Windows/1.0"; rq.Timeout = 30000;
+            rq.Method = "POST"; rq.ContentType = "application/json"; rq.Accept = "application/json"; rq.UserAgent = "Animeverse-Windows/" + Program.Version; rq.Timeout = 30000;
             byte[] b = Encoding.UTF8.GetBytes(body);
             using (Stream st = rq.GetRequestStream()) st.Write(b, 0, b.Length);
             using (WebResponse rs = rq.GetResponse())
             using (StreamReader rd = new StreamReader(rs.GetResponseStream(), Encoding.UTF8)) return rd.ReadToEnd();
-        }
-
-        // ---------- mini serveur local : le site envoie ici les favoris et rappels (seulement depuis Animeverse)
-        void Serve()
-        {
-            TcpListener l;
-            try { l = new TcpListener(IPAddress.Loopback, Port); l.Start(); }
-            catch { Show("Animeverse", "Une autre copie d'Animeverse tourne déjà.", Site); return; }
-            while (true)
-            {
-                try
-                {
-                    TcpClient c = l.AcceptTcpClient();
-                    ThreadPool.QueueUserWorkItem(delegate { try { Handle(c); } catch { } finally { c.Close(); } });
-                }
-                catch { Thread.Sleep(1000); }
-            }
-        }
-        void Handle(TcpClient c)
-        {
-            c.ReceiveTimeout = 5000;
-            NetworkStream ns = c.GetStream();
-            MemoryStream buf = new MemoryStream();
-            byte[] tmp = new byte[8192];
-            int hdrEnd = -1, len = 0;
-            while (hdrEnd < 0)
-            {
-                int n = ns.Read(tmp, 0, tmp.Length); if (n <= 0) return;
-                buf.Write(tmp, 0, n);
-                if (buf.Length > 64 * 1024) return;
-                hdrEnd = IndexOf(buf.ToArray(), "\r\n\r\n");
-            }
-            byte[] all = buf.ToArray();
-            string head = Encoding.ASCII.GetString(all, 0, hdrEnd);
-            string[] lines = head.Split(new[] { "\r\n" }, StringSplitOptions.None);
-            string[] rl = lines[0].Split(' ');
-            if (rl.Length < 2) return;
-            string method = rl[0], path = rl[1], origin = "";
-            foreach (string h in lines)
-            {
-                int i = h.IndexOf(':'); if (i < 0) continue;
-                string k = h.Substring(0, i).Trim().ToLowerInvariant(), v = h.Substring(i + 1).Trim();
-                if (k == "content-length") int.TryParse(v, out len);
-                if (k == "origin") origin = v;
-            }
-            if (len > 2 * 1024 * 1024) return;
-            MemoryStream body = new MemoryStream();
-            body.Write(all, hdrEnd + 4, all.Length - hdrEnd - 4);
-            while (body.Length < len) { int n = ns.Read(tmp, 0, tmp.Length); if (n <= 0) break; body.Write(tmp, 0, n); }
-            bool okOrigin = Array.IndexOf(Origins, origin) >= 0;
-            string status = "200 OK", resp = "{\"ok\":true}";
-            if (!okOrigin) { status = "403 Forbidden"; resp = "{\"ok\":false}"; }
-            else if (method == "OPTIONS") { status = "204 No Content"; resp = ""; }
-            else if (method == "GET" && path.StartsWith("/ping"))
-            {
-                long now = Now(); int up;
-                lock (lk) { up = events.FindAll(e => e.at > now).Count; }
-                resp = "{\"ok\":true,\"app\":\"windows\",\"v\":1,\"upcoming\":" + up + "}";
-            }
-            else if (method == "POST" && path.StartsWith("/sync"))
-            {
-                string j = Encoding.UTF8.GetString(body.ToArray());
-                try { js.Deserialize<Dictionary<string, object>>(j); lock (lk) { syncJson = j; } SaveAll(); lastRefresh = DateTime.MinValue; Refresh(false); }
-                catch { status = "400 Bad Request"; resp = "{\"ok\":false}"; }
-            }
-            else if (method == "POST" && path.StartsWith("/test"))
-                Show("Animeverse", "Les notifications marchent ! Tu seras prévenu à chaque sortie d'épisode.", Site + "#/appli");
-            else { status = "404 Not Found"; resp = "{\"ok\":false}"; }
-            StringBuilder sb = new StringBuilder();
-            sb.Append("HTTP/1.1 " + status + "\r\n");
-            if (okOrigin)
-            {
-                sb.Append("Access-Control-Allow-Origin: " + origin + "\r\nVary: Origin\r\n");
-                sb.Append("Access-Control-Allow-Methods: GET, POST, OPTIONS\r\nAccess-Control-Allow-Headers: Content-Type\r\n");
-                sb.Append("Access-Control-Allow-Private-Network: true\r\nAccess-Control-Max-Age: 600\r\n");
-            }
-            byte[] rb = Encoding.UTF8.GetBytes(resp);
-            sb.Append("Content-Type: application/json; charset=utf-8\r\nContent-Length: " + rb.Length + "\r\nConnection: close\r\n\r\n");
-            byte[] hb = Encoding.ASCII.GetBytes(sb.ToString());
-            ns.Write(hb, 0, hb.Length);
-            ns.Write(rb, 0, rb.Length);
-        }
-        static int IndexOf(byte[] a, string pat)
-        {
-            byte[] p = Encoding.ASCII.GetBytes(pat);
-            for (int i = 0; i + p.Length <= a.Length; i++)
-            {
-                int j = 0; while (j < p.Length && a[i + j] == p[j]) j++;
-                if (j == p.Length) return i;
-            }
-            return -1;
         }
     }
 }

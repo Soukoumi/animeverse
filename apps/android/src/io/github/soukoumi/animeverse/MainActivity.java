@@ -19,16 +19,20 @@ import android.webkit.JavascriptInterface;
 import android.webkit.ValueCallback;
 import android.webkit.WebChromeClient;
 import android.webkit.WebResourceRequest;
+import android.webkit.WebResourceResponse;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import android.widget.FrameLayout;
 import android.widget.Toast;
 
+import java.io.InputStream;
 import java.io.OutputStream;
 
-/** Affiche le site Animeverse (toujours à jour) et lui donne accès aux notifications du téléphone. */
+/** L'interface d'Animeverse est embarquée dans l'appli (assets/www), servie sur https://appassets.androidplatform.net/. */
 public class MainActivity extends Activity {
+    static final String HOST = "appassets.androidplatform.net";
+    static final String HOME = "https://" + HOST + "/index.html";
     private WebView wv;
     private FrameLayout root;
     private View fullView;
@@ -64,6 +68,19 @@ public class MainActivity extends Activity {
                 return true; // liens externes (Crunchyroll, YouTube…) : dans le navigateur ou l'appli concernée
             }
             @Override
+            public WebResourceResponse shouldInterceptRequest(WebView v, WebResourceRequest r) { // fichiers de l'interface, depuis l'appli
+                Uri u = r.getUrl();
+                if (!HOST.equals(u.getHost())) return null;
+                String path = u.getPath() == null || u.getPath().equals("/") ? "/index.html" : u.getPath();
+                try {
+                    InputStream in = getAssets().open("www" + path);
+                    String mime = path.endsWith(".html") ? "text/html" : path.endsWith(".png") ? "image/png" : path.endsWith(".json") ? "application/json" : path.endsWith(".js") ? "text/javascript" : "application/octet-stream";
+                    return new WebResourceResponse(mime, "UTF-8", in);
+                } catch (Exception e) {
+                    return new WebResourceResponse("text/plain", "UTF-8", 404, "Not Found", null, null);
+                }
+            }
+            @Override
             public void onPageStarted(WebView v, String url, android.graphics.Bitmap f) { pageUrl = url; }
             @Override
             public void doUpdateVisitedHistory(WebView v, String url, boolean reload) { pageUrl = url; }
@@ -95,7 +112,7 @@ public class MainActivity extends Activity {
 
         String hash = getIntent().getStringExtra("hash");
         if (b != null) wv.restoreState(b);
-        else wv.loadUrl(Sched.SITE + (hash != null ? hash : ""));
+        else wv.loadUrl(HOME + (hash != null ? hash : ""));
 
         Sched.channel(this);
         if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED)
@@ -103,13 +120,13 @@ public class MainActivity extends Activity {
         Sched.refreshAsync(this, null);
     }
 
-    static boolean ours(String u) { return u != null && u.startsWith(Sched.SITE); }
+    static boolean ours(String u) { return u != null && u.startsWith("https://" + HOST + "/"); }
 
     @Override
     protected void onNewIntent(Intent i) {
         super.onNewIntent(i);
         String hash = i.getStringExtra("hash");
-        if (hash != null) wv.loadUrl(Sched.SITE + hash);
+        if (hash != null) wv.evaluateJavascript("location.hash=" + org.json.JSONObject.quote(hash), null);
     }
 
     @Override

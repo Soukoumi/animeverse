@@ -9,10 +9,12 @@ JAR="$SDK/platforms/android-34/android.jar"
 JDK="${JDK:-/c/Program Files/Java/jdk-17}"
 KS="${KEYSTORE:-/c/Users/Poli/dev/animeverse.keystore}"
 VC="${VERSION_CODE:-1}"; VN="${VERSION_NAME:-1.0}"
-rm -rf build && mkdir -p build/gen build/classes build/dex
+rm -rf build && mkdir -p build/gen build/classes build/dex build/assets/www
+# l'interface est embarquée dans l'appli
+cp ../../index.html ../../icon-192.png ../../icon-512.png build/assets/www/
 "$BT/aapt2" compile --dir res -o build/res.zip
 "$BT/aapt2" link -o build/base.apk -I "$JAR" --manifest AndroidManifest.xml --java build/gen \
-  --min-sdk-version 26 --target-sdk-version 34 --version-code "$VC" --version-name "$VN" build/res.zip
+  -A build/assets --min-sdk-version 26 --target-sdk-version 34 --version-code "$VC" --version-name "$VN" build/res.zip
 "$JDK/bin/javac" -nowarn -source 8 -target 8 -bootclasspath "$JAR" -encoding UTF-8 -d build/classes \
   $(find src build/gen -name '*.java')
 "$BT/d8.bat" --release --min-api 26 --lib "$JAR" --output build/dex $(find build/classes -name '*.class')

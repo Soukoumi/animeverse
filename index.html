@@ -88,7 +88,7 @@ footer{border-top:1px solid var(--line);color:var(--mu);font-size:13px;text-alig
 <nav class="bnav" id="bnav"><a href="#/"><i>🏠</i>Accueil</a><a href="#/planning"><i>📅</i>Planning</a><a href="#/sorties"><i>⏳</i>Sorties</a><a href="#/favoris"><i>⭐</i>Favoris<span class="bdg" id="nfav2"></span></a><a href="#/rappels"><i>🔔</i>Rappels<span class="bdg" id="nrap2"></span></a><a href="#" id="morebtn"><i>☰</i>Plus</a></nav>
 <div class="more-sheet" id="more"><a href="#/saison">🌸 Saisons</a><a href="#/explorer">🔭 Explorer les anime</a><a href="#/manga">📚 Manga</a><a href="#/sorties?t=MANGA">📖 Prochains manga</a><a href="#/appli">📲 Applis & notifications</a><a href="#" id="inst2" style="display:none">📲 Installer l'appli</a></div>
 <main id="app"><div class="load">Chargement…</div></main>
-<footer>Données : <a href="https://anilist.co" target="_blank" rel="noopener">AniList</a>, <a href="https://myanimelist.net" target="_blank" rel="noopener">MyAnimeList</a> (via Jikan), <a href="https://kitsu.app" target="_blank" rel="noopener">Kitsu</a>. Trailers : vidéos YouTube référencées par AniList. Tes favoris et rappels restent dans ton navigateur.<div id="instbox" style="margin-top:10px"></div></footer>
+<footer>Données : <a href="https://anilist.co" target="_blank" rel="noopener">AniList</a>, <a href="https://myanimelist.net" target="_blank" rel="noopener">MyAnimeList</a> (via Jikan), <a href="https://kitsu.app" target="_blank" rel="noopener">Kitsu</a>. Trailers : vidéos YouTube référencées par AniList. Tes favoris et rappels restent sur ton appareil.<div id="instbox" style="margin-top:10px"></div></footer>
 <div class="toast" id="toast"></div>
 <script>
 "use strict";
@@ -142,13 +142,12 @@ function addRap(m,ep,at,all){let r=raps().filter(x=>!(x.id===m.id&&(all?x.all:!x
   toast("🔔 Rappel ajouté : <b>"+esc(title(m))+"</b>"+(all?" — tous les épisodes":ep?" — épisode "+ep:"")+(at?"<br><span class='mu sm'>"+fmtD(at)+"</span>":""))}
 function delRap(id,ep,all){LS.set("av_rap",raps().filter(x=>!(x.id===id&&(all?x.all:!x.all&&x.ep===ep))));badges()}
 const hasRap=(id,ep)=>raps().some(x=>x.id===id&&(ep==null?x.all:!x.all&&x.ep===ep));
-function askNotif(){if("Notification"in window&&Notification.permission==="default")Notification.requestPermission()}
-const PC="http://127.0.0.1:47615";
+function askNotif(){if(!APPMODE&&"Notification"in window&&Notification.permission==="default")Notification.requestPermission()}
+const APPMODE=window.animeverseDesktop?"windows":window.AnimeverseApp?"android":null;
 const syncData=()=>JSON.stringify({v:1,nf:LS.get("av_nf",true),favs:favs().map(f=>({id:f.id,t:f.t})),raps:raps().map(r=>({id:r.id,t:r.t,ep:r.ep??null,at:r.at??null,all:!!r.all}))});
 let syncT;function syncApps(){clearTimeout(syncT);syncT=setTimeout(()=>{const d=syncData();
   if(window.AnimeverseApp)try{AnimeverseApp.sync(d)}catch{}
-  if(LS.get("av_pc",0))fetch(PC+"/sync",{method:"POST",headers:{"Content-Type":"application/json"},body:d}).catch(()=>{})},400)}
-async function pcPing(){try{const r=await fetch(PC+"/ping",{signal:AbortSignal.timeout(2500)});return r.ok?await r.json():null}catch{return null}}
+  if(window.animeverseDesktop)animeverseDesktop.sync(d).catch(()=>{})},400)}
 function badges(){syncApps();const a=favs().length,b=raps().filter(r=>!r.done||r.all).length;$("#nfav").textContent=a||"";$("#nfav").style.display=a?"":"none";$("#nrap").textContent=b||"";$("#nrap").style.display=b?"":"none";for(const[i,v]of[["#nfav2",a],["#nrap2",b]]){$(i).textContent=v||"";$(i).style.display=v?"":"none"}}
 // vérifie les rappels chaque minute (et à l'ouverture) ; « tous les épisodes » passe tout seul au suivant
 async function checkRaps(){const r=raps();let ch=0;
@@ -159,7 +158,7 @@ async function checkRaps(){const r=raps();let ch=0;
   if(ch){LS.set("av_rap",r);badges()}}
 function notify(x){const msg=`${x.t}${x.ep?" — épisode "+x.ep:""} est sorti au Japon !`;
   toast("🔔 <b>"+esc(msg)+"</b>",15000);
-  if("Notification"in window&&Notification.permission==="granted"){const o={body:msg,icon:x.img,badge:"icon-192.png",tag:"av-"+x.id+"-"+x.ep,data:{url:location.pathname+"#/anime/"+x.id}};
+  if(!APPMODE&&"Notification"in window&&Notification.permission==="granted"){const o={body:msg,icon:x.img,badge:"icon-192.png",tag:"av-"+x.id+"-"+x.ep,data:{url:location.pathname+"#/anime/"+x.id}};
    if(navigator.serviceWorker?.controller)navigator.serviceWorker.ready.then(r=>r.showNotification("Animeverse",o)).catch(()=>{});else try{new Notification("Animeverse",o)}catch{}}}
 // fichier agenda (.ics) : le téléphone ou Google Agenda prévient même site fermé
 function ics(m,list){icsFile(list.map(e=>({id:m.id,t:title(m),ep:e.episode,at:e.airingAt,dur:m.duration})),title(m))}
@@ -169,6 +168,7 @@ function icsFile(items,name){const p=n=>String(n).padStart(2,"0"),d=t=>{const x=
   saveFile(String(name).replace(/[^\w\- ]+/g,"").trim().slice(0,60)+".ics","text/calendar","BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//Animeverse//FR\r\nCALSCALE:GREGORIAN\r\n"+ev.join("\r\n")+"\r\nEND:VCALENDAR\r\n")}
 // fichier créé par le site : téléchargement normal, ou Téléchargements du téléphone dans l'appli Android
 function saveFile(name,mime,text){if(window.AnimeverseApp?.saveFile){AnimeverseApp.saveFile(name,mime,text);return}
+  if(window.animeverseDesktop){animeverseDesktop.saveFile(name,mime,text);return}
   const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([text],{type:mime}));a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5000)}
 
 // ---------- tuiles
@@ -388,38 +388,39 @@ async function recapTab(m,box){box.innerHTML=`<div class="load">Reconstitution d
      <div class="syn sm ${after?"spoil":""}" style="margin-top:6px">${esc(strip(x.description))||"<span class='mu'>Pas de synopsis.</span>"}</div></div></div></div>`}).join("")}</div>`}
 
 // ---------- routeur
-async function appli(_,q){
-  if(q.get("pc")==="1"&&!LS.get("av_pc",0)){LS.set("av_pc",1);syncApps();toast("💻 Appli Windows connectée : elle reçoit tes favoris et rappels.");history.replaceState(null,"","#/appli")}
-  const nf=LS.get("av_nf",true),inApp=!!window.AnimeverseApp,pc=LS.get("av_pc",0)?await pcPing():null;
-  const apk=inApp?false:await fetch("download/Animeverse.apk",{method:"HEAD",cache:"no-store"}).then(r=>r.ok).catch(()=>false);
-  let st={};if(inApp)try{st=JSON.parse(AnimeverseApp.status())}catch{}
-  const nFav=favs().length,nRap=raps().length;
-  app.innerHTML=`<h1>📲 Applis & notifications</h1><p class="mu" style="margin-top:0">Pour être prévenu à chaque sortie d'épisode de tes favoris, <b>même quand Animeverse est fermé</b>.</p>
+async function appli(){
+  const nf=LS.get("av_nf",true),nFav=favs().length,nRap=raps().length;
+  let st={};try{st=APPMODE==="windows"?await animeverseDesktop.status():APPMODE==="android"?JSON.parse(AnimeverseApp.status()):{}}catch{}
+  const has=f=>fetch(f,{method:"HEAD",cache:"no-store"}).then(r=>r.ok).catch(()=>false);
+  const BASE="https://soukoumi.github.io/animeverse/download/";
+  const [exe,apk]=APPMODE?[false,false]:await Promise.all([has("download/Animeverse.exe"),has("download/Animeverse.apk")]);
+  const soon=`<p style="margin:0">En préparation : le bouton de téléchargement apparaîtra ici dès qu'elle sera prête.</p>`;
+  app.innerHTML=`<h1>📲 Applis & notifications</h1><p class="mu" style="margin-top:0">Des vraies applis pour Windows et Android, qui te préviennent à chaque sortie d'épisode, <b>même fermées</b>.</p>
   <div class="panel" style="margin:14px 0"><label style="display:flex;gap:10px;align-items:center;cursor:pointer;font-weight:700"><input type="checkbox" id="nf" ${nf?"checked":""} style="width:20px;height:20px">
    Me prévenir de chaque nouvel épisode de mes ⭐ favoris</label><div class="sm mu" style="margin:6px 0 0 30px">${nFav} favori${nFav>1?"s":""} · ${nRap} rappel${nRap>1?"s":""} 🔔. Les rappels marchent toujours, même si tu décoches.</div></div>
-  ${inApp?`<div class="notice" style="margin-bottom:14px">✅ <b>Tu es dans l'appli Android.</b> ${st.notif===false?"Les notifications sont <b>bloquées</b> : autorise-les.":"Les notifications arrivent même appli fermée."}
-    <div class="row" style="margin-top:10px">${st.notif===false?`<button class="btn pr" onclick="AnimeverseApp.requestPermission()">Autoriser les notifications</button>`:""}<button class="btn" onclick="AnimeverseApp.test()">🔔 Tester une notification</button></div></div>`:""}
-  <h2>💻 Windows</h2><div class="panel">
-   <p style="margin-top:0">Un petit programme (45 Ko) qui se met à côté de l'horloge, démarre avec Windows et te prévient à chaque sortie, <b>même navigateur fermé</b>.</p>
-   ${pc?`<p>✅ <b>Appli Windows connectée</b> — ${pc.upcoming} épisode${pc.upcoming>1?"s":""} à venir surveillé${pc.upcoming>1?"s":""}.</p><div class="row"><button class="btn" id="pctest">🔔 Tester une notification</button><button class="btn" id="pcsync">🔄 Renvoyer mes favoris</button></div>`
-    :`<ol class="sm" style="padding-left:20px;line-height:1.8"><li><a class="btn pr" href="download/Animeverse-Windows.exe" download>⬇️ Télécharger pour Windows</a></li>
-     <li>Ouvre le fichier. Windows peut afficher « Windows a protégé votre ordinateur » car le programme n'est pas signé : clique sur <b>Informations complémentaires</b> puis <b>Exécuter quand même</b>.</li>
-     <li>Il ouvre cette page tout seul et se connecte. Sinon, clique ici : <button class="btn" id="pcconn">🔗 Connecter l'appli Windows</button></li></ol>
-     ${LS.get("av_pc",0)?`<p class="sm" style="color:var(--warn)">⚠️ L'appli Windows ne répond pas : vérifie qu'elle est lancée (icône fleur à côté de l'horloge). Ton navigateur peut aussi demander d'autoriser l'accès aux « appareils du réseau local » : accepte.</p>`:""}`}
-   <p class="xs mu" style="margin-bottom:0">Clic droit sur l'icône fleur : ouvrir Animeverse, prochain épisode, lancer au démarrage, quitter. Il ne fait qu'interroger AniList pour les dates de tes favoris.</p></div>
-  <h2>🤖 Android</h2><div class="panel">${inApp?`<p style="margin:0">C'est installé ✅</p>`:!apk?`<p style="margin:0">L'appli Android est en préparation : le bouton de téléchargement apparaîtra ici dès qu'elle sera prête.</p>`:`
-   <ol class="sm" style="padding-left:20px;line-height:1.8;margin-top:0"><li><a class="btn pr" href="download/Animeverse.apk" download>⬇️ Télécharger l'appli Android (.apk)</a></li>
-    <li>Ouvre le fichier téléchargé. Android demande d'autoriser l'installation depuis ton navigateur (« sources inconnues ») : accepte pour cette fois.</li>
-    <li>Ouvre Animeverse et autorise les notifications. Tes favoris de l'appli sont séparés de ceux du navigateur : utilise <a href="#/favoris" style="color:var(--ac)">Exporter / Importer</a> pour les transférer.</li></ol>`}
-   <p class="xs mu" style="margin-bottom:0">L'appli affiche ce site (toujours à jour) et programme les notifications dans le téléphone. Elle revérifie les dates toutes les quelques heures.</p></div>
+  ${APPMODE==="windows"?`<div class="notice" style="margin-bottom:14px">✅ <b>Tu es dans l'appli Windows</b> (version ${esc(st.v||"")}). ${st.upcoming!=null?`${st.upcoming} épisode${st.upcoming>1?"s":""} à venir surveillé${st.upcoming>1?"s":""}.`:""}
+    Quand tu fermes la fenêtre, l'appli reste à côté de l'horloge (icône fleur) pour les notifications.
+    <label style="display:flex;gap:8px;align-items:center;margin-top:10px;cursor:pointer"><input type="checkbox" id="auto" ${st.autostart?"checked":""}> Lancer au démarrage de Windows</label>
+    <div class="row" style="margin-top:10px"><button class="btn" id="tst">🔔 Tester une notification</button></div></div>`:""}
+  ${APPMODE==="android"?`<div class="notice" style="margin-bottom:14px">✅ <b>Tu es dans l'appli Android.</b> ${st.notif===false?"Les notifications sont <b>bloquées</b> : autorise-les.":"Les notifications arrivent même appli fermée."}
+    <div class="row" style="margin-top:10px">${st.notif===false?`<button class="btn pr" onclick="AnimeverseApp.requestPermission()">Autoriser les notifications</button>`:""}<button class="btn" id="tst">🔔 Tester une notification</button></div></div>`:""}
+  ${APPMODE?`<p class="sm mu">Tes favoris de l'appli sont séparés de ceux du site et des autres appareils : utilise <a href="#/favoris" style="color:var(--ac)">Exporter / Importer</a> pour les transférer.</p>`:`
+  <h2>💻 Windows</h2><div class="panel">${exe?`<p style="margin-top:0">Une vraie appli avec sa fenêtre, son icône dans le menu Démarrer et à côté de l'horloge. Elle te prévient même fenêtre fermée et démarre avec Windows.</p>
+   <ol class="sm" style="padding-left:20px;line-height:1.8"><li><a class="btn pr" href="download/Animeverse.exe" download>⬇️ Télécharger pour Windows</a> <span class="mu">(1 Mo, Windows 10 et 11)</span></li>
+    <li>Ouvre le fichier. Windows peut afficher « Windows a protégé votre ordinateur » car l'appli n'est pas signée : clique sur <b>Informations complémentaires</b> puis <b>Exécuter quand même</b>.</li>
+    <li>Elle s'installe toute seule (menu Démarrer + Bureau) et s'ouvre. Importe tes favoris : page Favoris → Exporter ici, Importer dans l'appli.</li>
+    <li>Pour la mettre à jour : retélécharge-la et ouvre-la. Pour la désinstaller : Paramètres Windows → Applications installées → Animeverse.</li></ol>`:soon}</div>
+  <h2>🤖 Android</h2><div class="panel">${apk?`<p style="margin-top:0">Une vraie appli avec toute l'interface dedans. Elle programme les notifications dans le téléphone et revérifie les dates toutes les 4 h, même fermée.</p>
+   <ol class="sm" style="padding-left:20px;line-height:1.8"><li><a class="btn pr" href="download/Animeverse.apk" download>⬇️ Télécharger l'appli Android (.apk)</a></li>
+    <li>Ouvre le fichier. Android demande d'autoriser l'installation depuis ton navigateur (« sources inconnues ») : accepte pour cette fois.</li>
+    <li>Ouvre Animeverse et autorise les notifications.</li></ol>`:soon}</div>`}
   <h2>🍎 iPhone</h2><div class="panel"><p style="margin-top:0">Apple ne permet pas d'installer une appli hors de l'App Store. Sur iPhone :</p>
    <ul class="sm" style="padding-left:20px;line-height:1.8"><li>ajoute le site à l'écran d'accueil (Safari → Partager ⬆️ → « Sur l'écran d'accueil ») ;</li>
     <li>et mets les épisodes dans ton Calendrier : il te prévient 10 min avant, même appli fermée.</li></ul>
    <button class="btn pr" id="allics">📅 Tous mes favoris dans mon agenda</button><p class="xs mu" style="margin-bottom:0">Les dates sont celles connues aujourd'hui : refais-le de temps en temps pour ajouter les nouveaux épisodes (ils ne sont pas dupliqués).</p></div>`;
   $("#nf").onchange=e=>{LS.set("av_nf",e.target.checked);syncApps();toast(e.target.checked?"🔔 Tu seras prévenu pour tous tes favoris":"Seulement tes rappels 🔔 désormais")};
-  const conn=$("#pcconn");if(conn)conn.onclick=async()=>{LS.set("av_pc",1);syncApps();conn.textContent="Connexion…";await new Promise(f=>setTimeout(f,1500));route()};
-  const t=$("#pctest");if(t)t.onclick=()=>fetch(PC+"/test",{method:"POST"}).catch(()=>toast("L'appli Windows ne répond pas"));
-  const sy=$("#pcsync");if(sy)sy.onclick=()=>{syncApps();toast("Favoris envoyés à l'appli Windows ✅")};
+  const t=$("#tst");if(t)t.onclick=()=>APPMODE==="windows"?animeverseDesktop.test():AnimeverseApp.test();
+  const au=$("#auto");if(au)au.onchange=async e=>{const on=await animeverseDesktop.autostart(e.target.checked);toast(on?"Animeverse démarrera avec Windows":"Démarrage automatique désactivé")};
   $("#allics").onclick=async()=>{const f=favs();if(!f.length)return toast("Ajoute d'abord des favoris ⭐");
     const d=await al(`query($ids:[Int]){Page(perPage:50){media(id_in:$ids){id duration title{romaji english native} airingSchedule(notYetAired:true,perPage:50){nodes{episode airingAt}}}}}`,{ids:f.map(x=>x.id).slice(0,50)});
     const items=d.Page.media.flatMap(m=>m.airingSchedule.nodes.map(e=>({id:m.id,t:title(m),ep:e.episode,at:e.airingAt,dur:m.duration})));
@@ -438,10 +439,10 @@ $("#sf").onsubmit=e=>{e.preventDefault();const v=$("#sq").value.trim();if(v)loca
 $("#morebtn").onclick=e=>{e.preventDefault();$("#more").classList.toggle("open")};
 document.addEventListener("click",e=>{if(!e.target.closest("#more,#morebtn"))$("#more").classList.remove("open")});
 // appli installable : bouton Android/PC, mode d'emploi iPhone
-if("serviceWorker"in navigator&&location.protocol!=="file:")navigator.serviceWorker.register("sw.js").catch(()=>{});
+if(!APPMODE&&"serviceWorker"in navigator&&(location.protocol==="https:"||location.hostname==="localhost"))navigator.serviceWorker.register("sw.js").catch(()=>{});
 let instEv=null;const standalone=matchMedia("(display-mode: standalone)").matches||navigator.standalone;
 const ios=/iphone|ipad|ipod/i.test(navigator.userAgent);
-function instUI(){const box=$("#instbox");if(standalone){box.innerHTML="";return}
+function instUI(){const box=$("#instbox");if(standalone||APPMODE){box.innerHTML="";return}
   if(instEv){box.innerHTML=`<button class="btn pr" id="instb">📲 Installer l'appli Animeverse</button>`;$("#inst2").style.display="";$("#instb").onclick=doInst}
   else if(ios)box.innerHTML=`📲 Sur iPhone : appuie sur <b>Partager</b> ⬆️ puis <b>« Sur l'écran d'accueil »</b> pour avoir Animeverse comme une appli.`}
 async function doInst(e){e?.preventDefault();if(!instEv)return;instEv.prompt();await instEv.userChoice;instEv=null;$("#inst2").style.display="none";instUI()}
