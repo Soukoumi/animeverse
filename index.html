@@ -72,6 +72,10 @@ select{background:var(--bg2);border:1px solid var(--line);border-radius:10px;pad
 .kv{display:grid;grid-template-columns:auto 1fr;gap:4px 14px;font-size:14px}.kv dt{color:var(--mu)}.kv dd{margin:0}
 footer{border-top:1px solid var(--line);color:var(--mu);font-size:13px;text-align:center;padding:22px 16px}
 .bnav,.more-sheet{display:none}
+.sug{position:absolute;top:calc(100% + 6px);left:0;width:max(100%,360px);background:var(--bg2);border:1px solid var(--line);border-radius:14px;box-shadow:0 16px 40px rgba(0,0,0,.6);z-index:70;max-height:70vh;overflow-y:auto;padding:4px}
+.sug a{display:flex;gap:10px;align-items:center;padding:7px 9px;border-radius:10px}.sug a:hover,.sug a.on{background:var(--bg3)}.sug img{width:34px;height:48px;object-fit:cover;border-radius:6px;flex:none;background:var(--bg3)}
+.srch .sug{left:auto;right:0}body.win .srch .sug{left:0;right:auto}
+@media(max-width:720px){.srch .sug{position:fixed;left:10px;right:10px;width:auto;top:58px}}
 .pban{position:relative;height:220px;border-radius:20px;overflow:hidden;background:linear-gradient(120deg,var(--ac2),var(--ac)) center/cover no-repeat;border:1px solid var(--line)}
 .pav{width:120px;height:120px;border-radius:50%;border:4px solid var(--bg);background:var(--bg3) center/cover no-repeat;margin:-60px 0 0 28px;position:relative;display:flex;align-items:center;justify-content:center;font-size:48px;font-weight:800;color:#fff}
 .sw{width:38px;height:38px;border-radius:50%;border:3px solid transparent;cursor:pointer;padding:0}.sw.on{border-color:#fff;box-shadow:0 0 0 2px var(--ac)}
@@ -417,6 +421,30 @@ async function favoris(){const f=favs();
   $("#imp").onchange=async e=>{try{const j=JSON.parse(await e.target.files[0].text());const ids=new Set(favs().map(x=>x.id));LS.set("av_fav",[...favs(),...(j.favoris||[]).filter(x=>x&&x.id&&!ids.has(x.id))]);
     if(Array.isArray(j.rappels))LS.set("av_rap",[...raps(),...j.rappels.filter(x=>x&&x.id)]);if(j.suivi&&typeof j.suivi==="object")setSeen({...j.suivi,...seen()});if(j.profil&&typeof j.profil==="object"&&!Object.keys(prof()).length){setProf(j.profil);applyTheme()}badges();route();toast("Favoris importés ✅")}catch{toast("Fichier invalide")}}}
 
+// propositions pendant qu'on tape (anime et manga), fautes de frappe comprises
+function suggest(inp,pick){if(!inp)return;const box=document.createElement("div");box.className="sug";box.hidden=true;inp.parentNode.style.position="relative";inp.parentNode.append(box);let t,seq=0,sel=-1;
+  const close=()=>{box.hidden=true;sel=-1};
+  const G=`id type title{romaji english native} synonyms popularity coverImage{medium large} format seasonYear startDate{year} episodes chapters nextAiringEpisode{episode} isAdult genres`,Q=`query($s:String){a:Page(perPage:15){media(search:$s,type:ANIME,sort:SEARCH_MATCH,${SAFE}){${G}}} m:Page(perPage:15){media(search:$s,type:MANGA,sort:SEARCH_MATCH,${SAFE}){${G}}}}`,both=d=>[...d.a.media,...d.m.media];
+  // les titres qui contiennent vraiment ce qu'on tape d'abord, puis les plus populaires
+  const rank=(l,v)=>{const q=v.toLowerCase().replace(/\s+/g,""),sc=m=>{const ts=[m.title.english,m.title.romaji,...(m.synonyms||[])].filter(Boolean).map(t=>t.toLowerCase().replace(/\s+/g,""));
+    return(ts.some(t=>t.startsWith(q))?3:ts.some(t=>t.includes(q))?2:0)+Math.log10((m.popularity||1)+1)/2};return l.map(m=>[sc(m),m]).sort((a,b)=>b[0]-a[0]).map(x=>x[1]).slice(0,8)};
+  inp.addEventListener("input",()=>{clearTimeout(t);const v=inp.value.trim();if(v.length<2)return close();t=setTimeout(async()=>{const my=++seq;let l=[];
+    // AniList + Kitsu (Kitsu trouve aussi le début des mots et les fautes de frappe ; on garde les titres reliés à AniList)
+    const kit=async k=>{try{const j=await fetch(`https://kitsu.io/api/edge/${k}?page[limit]=6&filter[text]=${encodeURIComponent(v)}&include=mappings`).then(r=>r.json()),mp={};
+      (j.included||[]).forEach(x=>{if(x.type==="mappings"&&x.attributes.externalSite==="anilist/"+k)mp[x.id]=+x.attributes.externalId});
+      return(j.data||[]).filter(x=>!x.attributes.nsfw).map(x=>{const id=(x.relationships?.mappings?.data||[]).map(r=>mp[r.id]).find(Boolean),a=x.attributes;
+        return id?{id,type:k.toUpperCase(),title:{english:a.titles?.en||null,romaji:a.titles?.en_jp||a.canonicalTitle},synonyms:a.abbreviatedTitles||[],popularity:a.userCount||0,coverImage:{medium:a.posterImage?.tiny,large:a.posterImage?.small},format:null,
+          startDate:{year:a.startDate?+a.startDate.slice(0,4):null},episodes:a.episodeCount,chapters:a.chapterCount,isAdult:false,genres:[]}:null}).filter(Boolean)}catch{return[]}};
+    const [A,KA,KM]=await Promise.all([al(Q,{s:v}).then(both).catch(()=>[]),kit("anime"),kit("manga")]),seenId=new Set();
+    l=rank([...A,...KA,...KM].filter(m=>safe(m)&&!seenId.has(m.id)&&seenId.add(m.id)),v);
+    if(my!==seq||document.activeElement!==inp)return;if(!l.length)return close();l.forEach(m=>M[m.id]=m);
+    box.innerHTML=l.map(m=>`<a href="#/${m.type==="MANGA"?"manga":"anime"}/${m.id}" data-id="${m.id}"><img src="${esc(m.coverImage?.medium||"")}" alt=""><div style="min-width:0"><div class="nt" style="font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(title(m))}</div><div class="xs mu nt">${esc([m.type==="MANGA"?(m.format==="MANGA"?"":"Manga"):"Anime",tr("format",m.format),m.seasonYear||m.startDate?.year].filter(Boolean).join(" · "))}</div></div></a>`).join("");
+    box.hidden=false;sel=-1;box.querySelectorAll("a").forEach(a=>a.onmousedown=e=>{e.preventDefault();close();pick(M[+a.dataset.id])})},280)});
+  inp.addEventListener("keydown",e=>{const it=[...box.querySelectorAll("a")];if(box.hidden||!it.length)return;
+    if(e.key==="ArrowDown"||e.key==="ArrowUp"){e.preventDefault();sel=(sel+(e.key==="ArrowDown"?1:-1)+it.length)%it.length;it.forEach((a,i)=>a.classList.toggle("on",i===sel))}
+    else if(e.key==="Enter"&&sel>=0){e.preventDefault();close();pick(M[+it[sel].dataset.id])}else if(e.key==="Escape")close()});
+  inp.addEventListener("blur",()=>setTimeout(close,150))}
+
 async function suivi(_,q){const f=q.get("f")||"cours",qs=q.get("q")||"",o=seen();
   let list=Object.values(o).sort((a,b)=>b.at-a.at);
   const nb={cours:list.filter(x=>!x.done).length,fini:list.filter(x=>x.done).length,tout:list.length};
@@ -439,6 +467,7 @@ async function suivi(_,q){const f=q.get("f")||"cours",qs=q.get("q")||"",o=seen()
     ${o[m.id]?`<span class="pill on">Dans mon suivi</span>`:`<button class="btn" data-add="${m.id}">+ Ajouter</button>`}</div>`).join("")}</div>`:`<div class="empty">Aucun résultat.</div>`}`:""}
   <div class="row" style="margin:18px 0 12px">${[["cours","En cours"],["fini","Terminés"],["tout","Tout"]].map(([k,v])=>`<a class="pill ${f===k?"on":""}" href="#/suivi?f=${k}">${v} <span class="nt">${nb[k]}</span></a>`).join("")}</div>
   ${list.length?`<div class="panel" style="padding:4px 0">${list.map(row).join("")}</div>`:`<div class="empty">${f==="fini"?"Rien de terminé pour l'instant.":"Ton suivi est vide. Cherche un anime ou un manga ci-dessus, ou clique sur « Ajouter à mon suivi » dans sa fiche."}</div>`}`;
+  suggest($("#tsq"),m=>{if(!seen()[m.id]){track(m);toast("✅ "+tx("Ajouté à ton suivi"))}location.hash="#/suivi?f="+(seen()[m.id]?.done?"fini":"cours")+"&r="+Date.now()});
   $("#tsf").onsubmit=e=>{e.preventDefault();const v=$("#tsq").value.trim();location.hash="#/suivi?f="+f+(v?"&q="+encodeURIComponent(v):"")};
   const save=(id,fn)=>{const o=seen();if(!o[id])return;fn(o[id]);o[id].at=Date.now();setSeen(o)};
   app.querySelectorAll("[data-add]").forEach(b=>b.onclick=()=>{track(M[+b.dataset.add]);toast("✅ "+tx("Ajouté à ton suivi"));route()});
@@ -636,6 +665,7 @@ async function route(){const h=location.hash.slice(2),[p,qs]=h.split("?"),parts=
   try{await (routes[r]||home)(parts,q)}catch(e){if(my===seq)app.innerHTML=err(e)}
   app.dataset.page=r+"/"+(parts[0]||"")}
 addEventListener("hashchange",route);
+suggest($("#sq"),m=>{$("#sq").blur();location.hash="#/"+(m.type==="MANGA"?"manga":"anime")+"/"+m.id});
 $("#sf").onsubmit=e=>{e.preventDefault();const v=$("#sq").value.trim();if(v)location.hash="#/search?q="+encodeURIComponent(v)};
 $("#morebtn").onclick=e=>{e.preventDefault();$("#more").classList.toggle("open")};
 document.addEventListener("click",e=>{if(!e.target.closest("#more,#morebtn"))$("#more").classList.remove("open")});
