@@ -19,14 +19,14 @@ using Microsoft.Win32;
 [assembly: AssemblyTitle("Animeverse")]
 [assembly: AssemblyProduct("Animeverse")]
 [assembly: AssemblyDescription("Anime et manga : sorties, planning, favoris et notifications")]
-[assembly: AssemblyVersion("1.9.0.0")]
-[assembly: AssemblyFileVersion("1.9.0.0")]
+[assembly: AssemblyVersion("1.10.0.0")]
+[assembly: AssemblyFileVersion("1.10.0.0")]
 
 namespace Animeverse
 {
     static class Program
     {
-        public const string Version = "1.9.0";
+        public const string Version = "1.10.0";
         public static string Test = Environment.GetEnvironmentVariable("ANIMEVERSE_TEST") ?? "";
         public static string InstallDir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Programs", "Animeverse");
         public static string DataDir, BinDir, UiDir;
@@ -240,6 +240,32 @@ namespace Animeverse
             Check();
             Refresh(false);
             if (!hidden) ShowWin("");
+            else if (settings.ContainsKey("social"))
+            {
+                // démarré avec Windows et connecté : on charge la page en cachette pour être prévenu des demandes d'amis
+                System.Windows.Forms.Timer bg = new System.Windows.Forms.Timer();
+                bg.Interval = 20000;
+                bg.Tick += delegate { bg.Stop(); bg.Dispose(); StartBackground(); };
+                bg.Start();
+            }
+        }
+        void StartBackground()
+        {
+            if (form != null && !form.IsDisposed) return;
+            form = new MainForm(this, "");
+            form.Background = true;
+            form.WindowState = FormWindowState.Normal;
+            form.Opacity = 0;
+            form.StartPosition = FormStartPosition.Manual;
+            form.Location = new Point(-32000, -32000);
+            form.Show(); form.Hide();
+        }
+        public bool GetFlag(string k) { lock (lk) { return settings.ContainsKey(k) && settings[k] is bool && (bool)settings[k]; } }
+        public void SetFlag(string k, bool on) { lock (lk) { settings[k] = on; } SaveAll(); }
+        public void SetSocial(bool on)
+        {
+            lock (lk) { if (on) settings["social"] = true; else settings.Remove("social"); }
+            SaveAll();
         }
 
         // ---------- fenêtre (créée seulement quand on l'ouvre : au démarrage de Windows, seule l'icône tourne)
@@ -248,6 +274,7 @@ namespace Animeverse
             if (form == null || form.IsDisposed) { form = new MainForm(this, hash); form.Show(); }
             else
             {
+                form.ShowForReal();
                 if (hash != "") form.Go(hash);
                 form.Show();
                 if (form.WindowState == FormWindowState.Minimized) form.WindowState = FormWindowState.Normal;

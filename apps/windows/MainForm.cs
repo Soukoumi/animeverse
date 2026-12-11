@@ -27,7 +27,7 @@ namespace Animeverse
         const string BridgeJs = @"(()=>{let n=0;const p={};
  window.chrome.webview.addEventListener('message',e=>{const d=e.data;if(d&&d.rid&&p[d.rid]){p[d.rid](d.res);delete p[d.rid]}});
  const call=(cmd,...a)=>new Promise(r=>{const rid='r'+(++n);p[rid]=r;window.chrome.webview.postMessage(JSON.stringify({rid,cmd,a}))});
- window.animeverseDesktop={sync:j=>call('sync',String(j)),status:()=>call('status'),test:()=>call('test'),autostart:o=>call('autostart',!!o),saveFile:(a,b,c)=>call('saveFile',String(a),String(b),String(c)),update:()=>call('update')};})();";
+ window.animeverseDesktop={sync:j=>call('sync',String(j)),status:()=>call('status'),test:()=>call('test'),autostart:o=>call('autostart',!!o),saveFile:(a,b,c)=>call('saveFile',String(a),String(b),String(c)),update:()=>call('update'),notify:(t,x,h)=>call('notify',String(t),String(x),String(h)),fullscreen:o=>o===undefined?call('fullscreen'):call('fullscreen',!!o),social:o=>call('social',!!o)};})();";
 
         public MainForm(AppCtx c, string hash)
         {
@@ -40,17 +40,41 @@ namespace Animeverse
             Rectangle wa = Screen.PrimaryScreen.WorkingArea;
             Size = new Size(Math.Min(1280, wa.Width - 60), Math.Min(860, wa.Height - 60));
             MinimumSize = new Size(960, 600);
+            if (Program.Test == "") WindowState = FormWindowState.Maximized; // toujours en grand
             if (Program.Test != "") { StartPosition = FormStartPosition.Manual; Location = new Point(-5000, -5000); ShowInTaskbar = false; } // essai : fenêtre hors de l'écran
             wv = new WebView2();
             wv.Dock = DockStyle.Fill;
             wv.DefaultBackgroundColor = ColorTranslator.FromHtml("#0e0f15");
             Controls.Add(wv);
-            Load += async delegate { await Init(); };
+            Load += async delegate { if (!Background && ctx.GetFlag("full")) SetFull(true); if (inited) return; inited = true; await Init(); };
             FormClosing += delegate(object s, FormClosingEventArgs e)
             {
                 if (reallyClose || e.CloseReason == CloseReason.WindowsShutDown) return;
                 e.Cancel = true; Hide(); ctx.FormClosedToTray(); // fermer = l'appli reste à côté de l'horloge
             };
+        }
+        bool inited, full;
+        // F11 : plein écran sans bordure (par-dessus la barre des tâches), F11 ou Échap pour sortir
+        public void SetFull(bool on)
+        {
+            if (on == full) return;
+            full = on;
+            SuspendLayout();
+            WindowState = FormWindowState.Normal;
+            FormBorderStyle = on ? FormBorderStyle.None : FormBorderStyle.Sizable;
+            WindowState = FormWindowState.Maximized;
+            ResumeLayout();
+            ctx.SetFlag("full", on);
+        }
+        public bool Background; // fenêtre chargée en cachette pour surveiller les demandes d'amis
+        public void ShowForReal()
+        {
+            if (!Background) return;
+            Background = false; Opacity = 1;
+            Rectangle wa = Screen.PrimaryScreen.WorkingArea;
+            Location = new Point(wa.Left + (wa.Width - Width) / 2, wa.Top + (wa.Height - Height) / 2);
+            WindowState = FormWindowState.Maximized;
+            if (ctx.GetFlag("full")) SetFull(true);
         }
         public void ReallyClose() { reallyClose = true; Close(); }
 
@@ -111,6 +135,9 @@ namespace Animeverse
                 if (cmd == "sync") { ctx.SetSync(a[0].ToString()); res = true; }
                 else if (cmd == "status") res = new Dictionary<string, object> { { "app", "windows" }, { "v", Program.Version }, { "notif", true }, { "upcoming", ctx.Upcoming() }, { "autostart", ctx.IsAuto() } };
                 else if (cmd == "test") { ctx.TestNotif(); res = true; }
+                else if (cmd == "notify") { ctx.Notify(a[0].ToString(), a[1].ToString(), a[2].ToString()); res = true; }
+                else if (cmd == "fullscreen") { SetFull(a.Length > 0 && a[0] is bool ? (bool)a[0] : !full); res = full; }
+                else if (cmd == "social") { ctx.SetSocial((bool)a[0]); res = true; }
                 else if (cmd == "autostart") { ctx.SetAuto((bool)a[0]); res = ctx.IsAuto(); }
                 else if (cmd == "saveFile") res = SaveFile(a[0].ToString(), a[1].ToString(), a[2].ToString());
                 else if (cmd == "update") res = await Task.Run(() => DownloadUpdate());

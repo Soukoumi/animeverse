@@ -194,6 +194,12 @@ public class MainActivity extends Activity {
             if (!notifOk()) toast("Les notifications sont bloquées : autorise-les dans les réglages.");
         }
 
+        @JavascriptInterface
+        public void showNotif(String title, String text, String hash) {
+            if (!ours(pageUrl)) return;
+            Sched.show(MainActivity.this, 3000 + Math.abs((title + text).hashCode() % 1000), title, text, hash);
+        }
+
         /** Fichiers créés par le site (agenda .ics, export des favoris) : enregistrés dans Téléchargements. */
         @JavascriptInterface
         public void saveFile(String name, String mime, String text) {
