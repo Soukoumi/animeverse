@@ -208,7 +208,7 @@ public class MainActivity extends Activity {
                 Uri u = getContentResolver().insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, v);
                 if (u == null) throw new Exception("stockage");
                 OutputStream o = getContentResolver().openOutputStream(u);
-                o.write(text.getBytes("UTF-8"));
+                o.write(mime.startsWith("image/") ? android.util.Base64.decode(text, android.util.Base64.DEFAULT) : text.getBytes("UTF-8"));
                 o.close();
                 if (mime.startsWith("text/calendar")) {
                     try { startActivity(new Intent(Intent.ACTION_VIEW).setDataAndType(u, "text/calendar").addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)); }

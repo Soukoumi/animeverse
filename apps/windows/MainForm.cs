@@ -112,7 +112,7 @@ namespace Animeverse
                 else if (cmd == "status") res = new Dictionary<string, object> { { "app", "windows" }, { "v", Program.Version }, { "notif", true }, { "upcoming", ctx.Upcoming() }, { "autostart", ctx.IsAuto() } };
                 else if (cmd == "test") { ctx.TestNotif(); res = true; }
                 else if (cmd == "autostart") { ctx.SetAuto((bool)a[0]); res = ctx.IsAuto(); }
-                else if (cmd == "saveFile") res = SaveFile(a[0].ToString(), a[2].ToString());
+                else if (cmd == "saveFile") res = SaveFile(a[0].ToString(), a[1].ToString(), a[2].ToString());
                 else if (cmd == "update") res = await Task.Run(() => DownloadUpdate());
             }
             catch { res = false; }
@@ -134,7 +134,7 @@ namespace Animeverse
             catch { return false; }
         }
 
-        bool SaveFile(string name, string text)
+        bool SaveFile(string name, string mime, string text)
         {
             string ext = Path.GetExtension(name).TrimStart('.').ToLowerInvariant();
             using (SaveFileDialog d = new SaveFileDialog())
@@ -143,7 +143,7 @@ namespace Animeverse
                 d.InitialDirectory = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Downloads");
                 d.Filter = ext.ToUpperInvariant() + "|*." + ext;
                 if (d.ShowDialog(this) != DialogResult.OK) return false;
-                File.WriteAllText(d.FileName, text, new UTF8Encoding(false));
+                if (mime.StartsWith("image/")) File.WriteAllBytes(d.FileName, Convert.FromBase64String(text)); else File.WriteAllText(d.FileName, text, new UTF8Encoding(false));
                 if (ext == "ics") try { Process.Start(new ProcessStartInfo(d.FileName) { UseShellExecute = true }); } catch { } // ouvre l'agenda
                 return true;
             }
