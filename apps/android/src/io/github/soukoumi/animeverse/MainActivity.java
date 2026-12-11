@@ -194,6 +194,35 @@ public class MainActivity extends Activity {
             if (!notifOk()) toast("Les notifications sont bloquées : autorise-les dans les réglages.");
         }
 
+        /** Connexion (jeton gardé dans l'appli seulement) et amis : pour vérifier les demandes d'amis en arrière-plan. Vide = déconnecté. */
+        @JavascriptInterface
+        public void social(String json) {
+            if (!ours(pageUrl)) return;
+            android.content.SharedPreferences p = Sched.prefs(MainActivity.this);
+            if (json == null || json.isEmpty()) p.edit().remove("social").apply();
+            else {
+                try {
+                    org.json.JSONObject n = new org.json.JSONObject(json), old = new org.json.JSONObject(p.getString("social", "{}"));
+                    org.json.JSONArray vu = n.optJSONArray("vu"), ov = old.optJSONArray("vu");
+                    if (vu == null) vu = new org.json.JSONArray();
+                    java.util.HashSet<String> have = new java.util.HashSet<>();
+                    for (int i = 0; i < vu.length(); i++) have.add(vu.optString(i));
+                    if (ov != null) for (int i = 0; i < ov.length(); i++) if (have.add(ov.optString(i))) vu.put(ov.optString(i));
+                    n.put("vu", vu);
+                    p.edit().putString("social", n.toString()).apply();
+                } catch (Exception e) { return; }
+            }
+            Sched.scheduleSocial(MainActivity.this);
+        }
+
+        /** Demandes déjà notifiées par l'appli fermée (pour ne pas notifier deux fois). */
+        @JavascriptInterface
+        public String socialSeen() {
+            if (!ours(pageUrl)) return "[]";
+            try { org.json.JSONArray a = new org.json.JSONObject(Sched.prefs(MainActivity.this).getString("social", "{}")).optJSONArray("vu"); return a == null ? "[]" : a.toString(); }
+            catch (Exception e) { return "[]"; }
+        }
+
         @JavascriptInterface
         public void showNotif(String title, String text, String hash) {
             if (!ours(pageUrl)) return;

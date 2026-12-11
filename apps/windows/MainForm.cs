@@ -147,17 +147,11 @@ namespace Animeverse
             wv.CoreWebView2.PostWebMessageAsJson(js.Serialize(new Dictionary<string, object> { { "rid", m.ContainsKey("rid") ? m["rid"] : "" }, { "res", res } }));
         }
 
-        // mise à jour : télécharge la nouvelle version (toujours depuis le site officiel) et la lance ; elle ferme celle-ci et se réinstalle
+        // mise à jour : le navigateur télécharge la nouvelle version depuis le site officiel, la personne l'ouvre elle-même
+        // (une appli qui télécharge puis lance un .exe toute seule ressemble trop à un virus pour les antivirus)
         static bool DownloadUpdate()
         {
-            try
-            {
-                string f = Path.Combine(Path.GetTempPath(), "Animeverse-update.exe");
-                using (System.Net.WebClient w = new System.Net.WebClient()) w.DownloadFile("https://soukoumi.github.io/animeverse/download/Animeverse.exe?v=" + DateTime.UtcNow.Ticks, f);
-                if (new FileInfo(f).Length < 100000) return false;
-                Process.Start(new ProcessStartInfo(f) { UseShellExecute = true });
-                return true;
-            }
+            try { Process.Start(new ProcessStartInfo("https://soukoumi.github.io/animeverse/download/Animeverse.exe") { UseShellExecute = true }); return true; }
             catch { return false; }
         }
 

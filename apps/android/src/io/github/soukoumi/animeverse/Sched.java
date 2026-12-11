@@ -56,6 +56,7 @@ final class Sched {
         synchronized (LOCK) {
             SharedPreferences p = prefs(c);
             scheduleRefresh(c);
+            scheduleSocial(c);
             JSONObject s = new JSONObject(p.getString("sync", "{}"));
             boolean nf = s.optBoolean("nf", true);
             Map<Integer, String> follow = new HashMap<>();
@@ -142,6 +143,67 @@ final class Sched {
         PendingIntent pi = PendingIntent.getBroadcast(c, 1, new Intent(c, RefreshReceiver.class).setAction("io.github.soukoumi.animeverse.REFRESH"),
                 PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
         am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, System.currentTimeMillis() + REFRESH_MS, pi);
+    }
+
+    // ---------- demandes d'amis (toutes les 15 min, seulement si connecté)
+    static final long SOCIAL_MS = 15L * 60 * 1000;
+    static void scheduleSocial(Context c) {
+        AlarmManager am = (AlarmManager) c.getSystemService(Context.ALARM_SERVICE);
+        PendingIntent pi = PendingIntent.getBroadcast(c, 7, new Intent(c, RefreshReceiver.class).setAction("io.github.soukoumi.animeverse.SOCIAL"),
+                PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+        if (!prefs(c).contains("social")) { am.cancel(pi); return; }
+        am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, System.currentTimeMillis() + SOCIAL_MS, pi);
+    }
+    static void social(Context c) throws Exception {
+        scheduleSocial(c);
+        SharedPreferences p = prefs(c);
+        String raw = p.getString("social", "");
+        if (raw.isEmpty()) return;
+        JSONObject s = new JSONObject(raw);
+        // jeton de connexion Firebase -> jeton d'accès d'une heure (seulement auprès de Google)
+        JSONObject t = new JSONObject(http("https://securetoken.googleapis.com/v1/token?key=" + s.getString("k"), "application/x-www-form-urlencoded",
+                "grant_type=refresh_token&refresh_token=" + java.net.URLEncoder.encode(s.getString("rt"), "UTF-8"), null));
+        if (t.has("refresh_token")) s.put("rt", t.getString("refresh_token"));
+        String uid = s.getString("uid");
+        String q = "{\"structuredQuery\":{\"from\":[{\"collectionId\":\"pub\"}],\"where\":{\"fieldFilter\":{\"field\":{\"fieldPath\":\"amis\"},\"op\":\"ARRAY_CONTAINS\",\"value\":{\"stringValue\":" + JSONObject.quote(uid) + "}}}}}";
+        JSONArray res = new JSONArray(http("https://firestore.googleapis.com/v1/projects/" + s.getString("p") + "/databases/(default)/documents:runQuery", "application/json", q, t.getString("id_token")));
+        Set<String> skip = new HashSet<>();
+        for (String k : new String[]{"amis", "ign", "vu"}) { JSONArray a = s.optJSONArray(k); if (a != null) for (int i = 0; i < a.length(); i++) skip.add(a.optString(i)); }
+        JSONArray vu = s.optJSONArray("vu"); if (vu == null) vu = new JSONArray();
+        for (int i = 0; i < res.length(); i++) {
+            JSONObject doc = res.getJSONObject(i).optJSONObject("document");
+            if (doc == null) continue;
+            String name = doc.getString("name"), fid = name.substring(name.lastIndexOf('/') + 1);
+            if (fid.equals(uid) || skip.contains(fid)) continue;
+            String who = "";
+            try { who = new JSONObject(doc.getJSONObject("fields").getJSONObject("data").getString("stringValue")).optString("name", ""); } catch (Exception ignored) { }
+            if (who.isEmpty()) who = L(c, "Quelqu'un", "Someone", "Qualcuno");
+            show(c, 4000 + (fid.hashCode() & 0xfff), L(c, "Nouvelle demande d'ami", "New friend request", "Nuova richiesta di amicizia"),
+                    L(c, who + " veut être ton ami. Ouvre la page Amis pour accepter.", who + " wants to be your friend. Open the Friends page to accept.", who + " vuole essere tuo amico. Apri la pagina Amici per accettare."), "#/amis");
+            vu.put(fid); skip.add(fid);
+        }
+        s.put("vu", vu);
+        if (p.contains("social")) p.edit().putString("social", s.toString()).apply();
+    }
+    static String http(String url, String type, String body, String bearer) throws Exception {
+        HttpURLConnection h = (HttpURLConnection) new URL(url).openConnection();
+        h.setRequestMethod("POST");
+        h.setConnectTimeout(20000);
+        h.setReadTimeout(30000);
+        h.setDoOutput(true);
+        h.setRequestProperty("Content-Type", type);
+        if (bearer != null) h.setRequestProperty("Authorization", "Bearer " + bearer);
+        OutputStream o = h.getOutputStream();
+        o.write(body.getBytes("UTF-8"));
+        o.close();
+        if (h.getResponseCode() != 200) throw new Exception("HTTP " + h.getResponseCode());
+        InputStream in = h.getInputStream();
+        ByteArrayOutputStream b = new ByteArrayOutputStream();
+        byte[] buf = new byte[8192];
+        int n;
+        while ((n = in.read(buf)) > 0) b.write(buf, 0, n);
+        in.close();
+        return b.toString("UTF-8");
     }
 
     static String post(String url, String body) throws Exception {
