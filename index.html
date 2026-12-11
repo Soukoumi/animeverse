@@ -88,7 +88,7 @@ footer{border-top:1px solid var(--line);color:var(--mu);font-size:13px;text-alig
 <nav class="bnav" id="bnav"><a href="#/"><i>🏠</i>Accueil</a><a href="#/planning"><i>📅</i>Planning</a><a href="#/sorties"><i>⏳</i>Sorties</a><a href="#/favoris"><i>⭐</i>Favoris<span class="bdg" id="nfav2"></span></a><a href="#/rappels"><i>🔔</i>Rappels<span class="bdg" id="nrap2"></span></a><a href="#" id="morebtn"><i>☰</i>Plus</a></nav>
 <div class="more-sheet" id="more"><a href="#/saison">🌸 Saisons</a><a href="#/explorer">🔭 Explorer les anime</a><a href="#/manga">📚 Manga</a><a href="#/sorties?t=MANGA">📖 Prochains manga</a><a href="#" id="inst2" style="display:none">📲 Installer l'appli</a></div>
 <main id="app"><div class="load">Chargement…</div></main>
-<footer>Données : <a href="https://anilist.co" target="_blank" rel="noopener">AniList</a>, <a href="https://myanimelist.net" target="_blank" rel="noopener">MyAnimeList</a> (via Jikan), <a href="https://kitsu.app" target="_blank" rel="noopener">Kitsu</a>. Trailers : chaînes YouTube officielles référencées par AniList. Tes favoris et rappels restent dans ton navigateur.<div id="instbox" style="margin-top:10px"></div></footer>
+<footer>Données : <a href="https://anilist.co" target="_blank" rel="noopener">AniList</a>, <a href="https://myanimelist.net" target="_blank" rel="noopener">MyAnimeList</a> (via Jikan), <a href="https://kitsu.app" target="_blank" rel="noopener">Kitsu</a>. Trailers : vidéos YouTube référencées par AniList. Tes favoris et rappels restent dans ton navigateur.<div id="instbox" style="margin-top:10px"></div></footer>
 <div class="toast" id="toast"></div>
 <script>
 "use strict";
@@ -111,6 +111,7 @@ const FR={
  rel:{PREQUEL:"Avant",SEQUEL:"Suite",PARENT:"Histoire principale",SIDE_STORY:"Histoire parallèle",SPIN_OFF:"Spin-off",ADAPTATION:"Adaptation",ALTERNATIVE:"Version alternative",SUMMARY:"Résumé",CHARACTER:"Personnages",OTHER:"Autre",SOURCE:"Source",COMPILATION:"Compilation",CONTAINS:"Contient"},
  genre:{Action:"Action",Adventure:"Aventure",Comedy:"Comédie",Drama:"Drame",Fantasy:"Fantasy",Horror:"Horreur","Mahou Shoujo":"Magical girl",Mecha:"Mecha",Music:"Musique",Mystery:"Mystère",Psychological:"Psychologique",Romance:"Romance","Sci-Fi":"Science-fiction","Slice of Life":"Tranche de vie",Sports:"Sport",Supernatural:"Surnaturel",Thriller:"Thriller"}
 };
+const LANG={French:"français",English:"anglais",Japanese:"japonais",German:"allemand",Spanish:"espagnol",Italian:"italien",Portuguese:"portugais",Korean:"coréen",Chinese:"chinois",Arabic:"arabe",Russian:"russe"};
 const tr=(k,v)=>FR[k]?.[v]||v||"";
 // pas de contenu adulte : AniList isAdult + genres exclus partout
 const SAFE='isAdult:false,genre_not_in:["Hentai","Ecchi"]';
@@ -151,7 +152,7 @@ async function checkRaps(){const r=raps();let ch=0;
     for(const m of d.Page.media){const x=r.find(y=>y.id===m.id&&y.all);if(x&&m.nextAiringEpisode&&m.nextAiringEpisode.airingAt!==x.at){x.ep=m.nextAiringEpisode.episode;x.at=m.nextAiringEpisode.airingAt;x.done=0;ch=1}}}catch{}}
   if(ch){LS.set("av_rap",r);badges()}}
 function notify(x){const msg=`${x.t}${x.ep?" — épisode "+x.ep:""} est sorti au Japon !`;
-  toast("🔔 <b>"+esc(msg)+"</b><br><span class='mu sm'>Il arrive en général sur les plateformes (Crunchyroll, ADN…) dans l'heure.</span>",15000);
+  toast("🔔 <b>"+esc(msg)+"</b>",15000);
   if("Notification"in window&&Notification.permission==="granted"){const o={body:msg,icon:x.img,badge:"icon-192.png",tag:"av-"+x.id+"-"+x.ep,data:{url:location.pathname+"#/anime/"+x.id}};
    if(navigator.serviceWorker?.controller)navigator.serviceWorker.ready.then(r=>r.showNotification("Animeverse",o)).catch(()=>{});else try{new Notification("Animeverse",o)}catch{}}}
 // fichier agenda (.ics) : le téléphone ou Google Agenda prévient même site fermé
@@ -165,7 +166,7 @@ function ics(m,list){const p=n=>String(n).padStart(2,"0"),d=t=>{const x=new Date
 // ---------- tuiles
 const M={};// médias déjà vus, pour les boutons favoris
 function card(m,sub){M[m.id]=m;const n=m.nextAiringEpisode,sc=m.averageScore;
-  const s=sub!=null?sub:n?`Ép. ${n.episode} · ${until(n.airingAt)}`:m.status==="NOT_YET_RELEASED"?(dateOf(m.startDate)||"Date inconnue"):[tr("format",m.format),m.seasonYear||m.startDate?.year].filter(Boolean).join(" · ");
+  const s=sub!=null?sub:n?`Ép. ${n.episode} · ${until(n.airingAt)}`:m.status==="NOT_YET_RELEASED"?(dateOf(m.startDate)||"Date pas annoncée"):[tr("format",m.format),m.seasonYear||m.startDate?.year].filter(Boolean).join(" · ");
   return`<a class="card" href="#/${m.type==="MANGA"?"manga":"anime"}/${m.id}"><div class="cv" style="background:${esc(m.coverImage?.color||"")}"><img loading="lazy" src="${esc(m.coverImage?.large||"")}" alt="">
   ${sc?`<span class="score">★ ${(sc/10).toFixed(1)}</span>`:""}<button class="favb ${isFav(m.id)?"on":""}" data-fav="${m.id}" title="Favori">${isFav(m.id)?"★":"☆"}</button>
   ${m.status==="RELEASING"?`<span class="chip" style="color:var(--ok)">● En cours</span>`:m.status==="NOT_YET_RELEASED"?`<span class="chip" style="color:var(--warn)">Bientôt</span>`:""}</div>
@@ -199,7 +200,7 @@ async function home(){const cs=curSeason(),ns=nextSeason(cs);
   <h2>▶️ En cours de diffusion</h2>${scroller(d.airing.media)}
   <h2>🗓️ Saison prochaine : ${tr("season",ns.season).toLowerCase()} ${ns.year} <a class="more" href="#/saison?s=${ns.season}&y=${ns.year}">Voir tout →</a></h2>${scroller(d.next.media)}
   <h2>⏳ Les plus attendus <a class="more" href="#/sorties">Prochaines sorties →</a></h2>${scroller(d.soon.media)}
-  <h2>🏆 Les mieux notés de tous les temps</h2>${scroller(d.top.media)}
+  <h2>🏆 Les mieux notés de tous les temps <span class="mu sm" style="font-weight:500">selon AniList</span></h2>${scroller(d.top.media)}
   <h2>📚 Manga tendance <a class="more" href="#/manga">Manga →</a></h2>${scroller(d.manga.media)}`}
 function schedItem(x){const m=x.media;M[m.id]=m;const past=x.airingAt<=now();
   return`<a class="si ${past?"past":""}" href="#/anime/${m.id}"><div class="tm">${fmtH(x.airingAt)}</div><img loading="lazy" src="${esc(m.coverImage?.large||"")}" alt="">
@@ -211,9 +212,9 @@ async function planning(_,q){const only=q.get("f")==="1";
   for(let p=1;p<=6;p++){const d=await al(`query($a:Int,$b:Int,$p:Int){Page(page:$p,perPage:50){pageInfo{hasNextPage}airingSchedules(airingAt_greater:$a,airingAt_lesser:$b,sort:TIME){airingAt episode media{${F}}}}}`,{a,b,p});
     all=all.concat(d.Page.airingSchedules);if(!d.Page.pageInfo.hasNextPage)break}
   const fid=new Set(favs().map(f=>f.id));
-  all=all.filter(x=>safe(x.media)&&x.media.countryOfOrigin!=="CN"&&(only?fid.has(x.media.id):x.media.popularity>800));
+  all=all.filter(x=>safe(x.media)&&x.media.countryOfOrigin!=="CN"&&(only?fid.has(x.media.id):x.media.popularity>800||fid.has(x.media.id)));
   const days={};for(const x of all){const k=new Date(x.airingAt*1000).toDateString();(days[k]=days[k]||[]).push(x)}
-  app.innerHTML=`<h1>Planning de la semaine</h1><p class="mu" style="margin-top:0">Heure de sortie au Japon, convertie à ton heure. Sur Crunchyroll / ADN / Netflix, l'épisode arrive souvent dans l'heure (parfois plus tard).</p>
+  app.innerHTML=`<h1>Planning de la semaine</h1><p class="mu" style="margin-top:0">Heure de diffusion au Japon (source AniList), convertie à ton heure. La sortie sur les plateformes en France peut être à un autre moment. Seuls les anime suivis par au moins 800 membres AniList sont affichés (tous tes favoris le sont).</p>
   <div class="row" style="margin-bottom:18px"><a class="pill ${only?"":"on"}" href="#/planning">Tous</a><a class="pill ${only?"on":""}" href="#/planning?f=1">⭐ Seulement mes favoris</a></div>
   ${Object.keys(days).length?Object.entries(days).map(([k,l])=>{const dt=new Date(k),td=dt.toDateString()===new Date().toDateString();
    return`<div class="day"><h3>${td?"Aujourd'hui":dt.toLocaleDateString("fr-FR",{weekday:"long"})} <span class="mu">${dt.toLocaleDateString("fr-FR",{day:"numeric",month:"long"})} · ${l.length} épisode${l.length>1?"s":""}</span></h3><div class="sched">${l.map(schedItem).join("")}</div></div>`}).join(""):`<div class="empty">${only?"Aucun de tes favoris ne sort d'épisode cette semaine.":"Rien cette semaine."}</div>`}`}
@@ -284,7 +285,7 @@ async function rappels(){await checkRaps();const r=raps().sort((a,b)=>(a.at||9e9
 const strip=s=>String(s||"").replace(/<br\s*\/?>/gi,"\n").replace(/<[^>]+>/g,"").replace(/\n{3,}/g,"\n\n").trim();
 async function fiche(a,q,type){const id=+a[0],tab=q.get("o")||"apercu";
   const d=await al(`query($id:Int){Media(id:$id){${F} description(asHtml:false) duration source synonyms meanScore favourites siteUrl endDate{year month day} hashtag
-   studios(isMain:true){nodes{name}} staff(perPage:4,sort:RELEVANCE){edges{role node{name{full}}}} trailer{id site} externalLinks{site url type language}
+   studios(isMain:true){nodes{name}} staff(perPage:4,sort:RELEVANCE){edges{role node{name{full}}}} trailer{id site} externalLinks{site url type language isDisabled}
    relations{edges{relationType node{id type title{romaji english native} format status startDate{year month day} coverImage{large color} isAdult genres averageScore episodes chapters seasonYear nextAiringEpisode{episode airingAt}}}}
    characters(sort:[ROLE,RELEVANCE],perPage:16){edges{role node{name{full} image{medium}} voiceActors(language:JAPANESE){name{full}}}}
    rankings{rank type allTime context season year} tags{name rank isMediaSpoiler isAdult}
@@ -294,12 +295,12 @@ async function fiche(a,q,type){const id=+a[0],tab=q.get("o")||"apercu";
   if(!safe(m)){app.innerHTML=`<div class="empty">Ce titre n'est pas disponible sur Animeverse.</div>`;return}
   M[m.id]=m;const isM=m.type==="MANGA",T=title(m),n=m.nextAiringEpisode,up=m.airingSchedule?.nodes||[];
   const L=o=>`#/${isM?"manga":"anime"}/${id}?o=${o}`;
-  const tabs=[["apercu","Aperçu"],...(isM?[]:[["episodes","Épisodes & rappels"]]),["recap","Récap de l'histoire"],["trailer","Trailer"],["notes","Notes"],["perso","Personnages"],["liens","Où regarder / lire"]];
-  const stream=(m.externalLinks||[]).filter(x=>x.type==="STREAMING"),studio=m.studios?.nodes?.map(x=>x.name).join(", ");
+  const tabs=[["apercu","Aperçu"],...(isM?[]:[["episodes","Épisodes & rappels"]]),["recap","Récap de l'histoire"],...(m.trailer?.site==="youtube"?[["trailer","Trailer"]]:[]),["notes","Notes"],["perso","Personnages"],["liens","Où regarder / lire"]];
+  const stream=(m.externalLinks||[]).filter(x=>x.type==="STREAMING"&&!x.isDisabled),studio=m.studios?.nodes?.map(x=>x.name).join(", ");
   app.innerHTML=`<div class="hero" style="background-image:url('${esc(m.bannerImage||m.coverImage?.extraLarge||"")}')"></div>
   <div class="det"><img class="cover" src="${esc(m.coverImage?.extraLarge||m.coverImage?.large||"")}" alt="">
    <div style="padding-top:70px"><h1>${esc(T)}</h1><div class="mu sm">${esc([m.title.romaji!==T?m.title.romaji:"",m.title.native].filter(Boolean).join(" · "))}</div>
-    <div class="row" style="margin:12px 0">${m.averageScore?`<span class="pill" style="background:var(--ac);border-color:var(--ac);color:#fff">★ ${(m.averageScore/10).toFixed(1)} / 10</span>`:""}
+    <div class="row" style="margin:12px 0">${m.averageScore?`<span class="pill" style="background:var(--ac);border-color:var(--ac);color:#fff">★ ${(m.averageScore/10).toFixed(1)} / 10 AniList</span>`:""}
      <span class="pill">${esc(tr("format",m.format))}</span><span class="pill" style="color:${m.status==="RELEASING"?"var(--ok)":m.status==="NOT_YET_RELEASED"?"var(--warn)":"inherit"}">${esc(tr("status",m.status))}</span>
      ${(m.genres||[]).map(g=>`<a class="pill" href="#/${isM?"manga":"explorer"}?g=${encodeURIComponent(g)}">${esc(tr("genre",g))}</a>`).join("")}</div>
     ${n?`<div class="panel" style="display:inline-block;margin-bottom:12px"><b>Épisode ${n.episode}</b>${m.episodes?" / "+m.episodes:""} — ${fmtD(n.airingAt)} · <b style="color:var(--ac)">${until(n.airingAt)}</b></div>`:m.status==="NOT_YET_RELEASED"?`<div class="panel" style="display:inline-block;margin-bottom:12px">Sortie prévue : <b>${esc(dateOf(m.startDate)||"date pas encore annoncée")}</b></div>`:""}
@@ -316,13 +317,13 @@ async function fiche(a,q,type){const id=+a[0],tab=q.get("o")||"apercu";
    const recs=(m.recommendations?.nodes||[]).map(x=>x.mediaRecommendation).filter(x=>x&&safe(x));
    box.innerHTML=`<div class="ovw">
     <div><h2 style="margin-top:0">Synopsis</h2><div class="syn">${esc(strip(m.description))||"<span class='mu'>Pas encore de synopsis.</span>"}</div>
-     ${m.description?`<p class="xs mu">Synopsis officiel (en anglais, source AniList). <a href="https://translate.google.com/?sl=en&tl=fr&op=translate&text=${encodeURIComponent(strip(m.description).slice(0,4500))}" target="_blank" rel="noopener" style="color:var(--ac)">Traduire en français</a></p>`:""}
+     ${m.description?`<p class="xs mu">Synopsis en anglais (source AniList). <a href="https://translate.google.com/?sl=en&tl=fr&op=translate&text=${encodeURIComponent(strip(m.description).slice(0,4500))}" target="_blank" rel="noopener" style="color:var(--ac)">Traduire en français</a></p>`:""}
      ${tags.length?`<div class="row" style="margin-top:10px">${tags.map(t=>`<span class="pill" style="cursor:default;font-weight:500">${esc(t.name)}</span>`).join("")}</div>`:""}
      ${rel.length?`<h2>Univers & saisons liées</h2><div class="grid">${rel.map(e=>card(e.node,FR.rel[e.relationType]+" · "+[tr("format",e.node.format),e.node.startDate?.year].filter(Boolean).join(" · "))).join("")}</div>`:""}
      ${recs.length?`<h2>Si tu aimes, regarde aussi</h2>${scroller(recs)}`:""}</div>
     <div class="panel" style="align-self:start"><dl class="kv">
      ${[["Format",tr("format",m.format)],[isM?"Chapitres":"Épisodes",isM?m.chapters:m.episodes],["Volumes",isM?m.volumes:null],["Durée",m.duration?m.duration+" min":""],["Début",dateOf(m.startDate)],["Fin",dateOf(m.endDate)],["Saison",m.season?tr("season",m.season)+" "+m.seasonYear:""],["Studio",studio],["Source",tr("source",m.source)],["Pays",{JP:"Japon",KR:"Corée",CN:"Chine",TW:"Taïwan"}[m.countryOfOrigin]||m.countryOfOrigin],
-       ...(m.staff?.edges||[]).slice(0,3).map(e=>[e.role,e.node.name.full]),["Popularité",m.popularity?.toLocaleString("fr-FR")+" membres"],["Hashtag",m.hashtag]].filter(x=>x[1]).map(([k,v])=>`<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join("")}</dl>
+       ...(m.staff?.edges||[]).slice(0,3).map(e=>[e.role,e.node.name.full]),["Popularité",m.popularity?m.popularity.toLocaleString("fr-FR")+" membres AniList":""],["Hashtag",m.hashtag]].filter(x=>x[1]).map(([k,v])=>`<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join("")}</dl>
      ${rk.length?`<div style="margin-top:12px">${rk.map(r=>`<div class="sm">🏅 #${r.rank} ${r.type==="RATED"?"mieux noté":"plus populaire"}${r.allTime?" de tous les temps":r.season?" "+tr("season",r.season).toLowerCase()+" "+r.year:" "+r.year}</div>`).join("")}</div>`:""}</div></div>`;
 }
   else if(tab==="episodes"){
@@ -333,26 +334,30 @@ async function fiche(a,q,type){const id=+a[0],tab=q.get("o")||"apercu";
    box.querySelectorAll("[data-ep]").forEach(b=>b.onclick=()=>{const e=+b.dataset.ep;if(hasRap(m.id,e))delRap(m.id,e,false);else addRap(m,e,+b.dataset.at,false);const on=hasRap(m.id,e);b.classList.toggle("on",on);b.textContent=on?"🔔 Rappel activé":"🔔 Rappel"})}
   else if(tab==="trailer"){const yt=m.trailer?.site==="youtube"?m.trailer.id:null;
    box.innerHTML=yt?`<div class="yt"><iframe src="https://www.youtube-nocookie.com/embed/${encodeURIComponent(yt)}?rel=0" title="Trailer ${esc(T)}" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture" allowfullscreen></iframe></div>
-    <p class="xs mu">Trailer officiel référencé par AniList. <a href="https://www.youtube.com/watch?v=${encodeURIComponent(yt)}" target="_blank" rel="noopener" style="color:var(--ac)">Ouvrir sur YouTube</a></p>`
-    :`<div class="empty">Pas de trailer officiel référencé pour ce titre.<br><a class="btn" style="margin-top:12px" href="https://www.youtube.com/results?search_query=${encodeURIComponent((m.title.romaji||T)+" "+(isM?"PV":"official trailer"))}" target="_blank" rel="noopener">Chercher sur YouTube</a><div class="xs" style="margin-top:8px">(résultats de recherche : vérifie que la chaîne est officielle)</div></div>`}
+    <p class="xs mu">Trailer référencé par AniList. <a href="https://www.youtube.com/watch?v=${encodeURIComponent(yt)}" target="_blank" rel="noopener" style="color:var(--ac)">Ouvrir sur YouTube</a></p>`
+    :`<div class="empty">Aucun trailer n'est référencé pour ce titre.</div>`}
   else if(tab==="notes")notesTab(m,box);
   else if(tab==="recap")recapTab(m,box);
   else if(tab==="perso"){const c=m.characters?.edges||[];
    box.innerHTML=c.length?`<div class="chars">${c.map(e=>`<div class="ch"><img loading="lazy" src="${esc(e.node.image?.medium||"")}" alt=""><div><b class="sm">${esc(e.node.name.full)}</b><div class="xs mu">${e.role==="MAIN"?"Principal":e.role==="SUPPORTING"?"Secondaire":"Figurant"}${e.voiceActors?.[0]?" · VO : "+esc(e.voiceActors[0].name.full):""}</div></div></div>`).join("")}</div>`:`<div class="empty">Personnages pas encore renseignés.</div>`}
-  else if(tab==="liens"){const s=encodeURIComponent(m.title.romaji||T),o=(m.externalLinks||[]).filter(x=>x.type!=="STREAMING");
-   box.innerHTML=`<h2 style="margin-top:0">${isM?"Lire légalement":"Regarder légalement"}</h2>${stream.length?`<div class="row">${stream.map(x=>`<a class="btn" href="${esc(x.url)}" target="_blank" rel="noopener">${esc(x.site)}${x.language?` <span class="xs mu">${esc(x.language)}</span>`:""}</a>`).join("")}</div><p class="xs mu">Liens officiels référencés par AniList (la dispo peut varier selon le pays).</p>`:`<p class="mu">Aucun lien officiel référencé. Cherche sur :</p>`}
-    <div class="row" style="margin-top:8px">${(isM?[["Manga en France (Nautiljon)","https://www.nautiljon.com/search.php?q="+s],["Fnac","https://www.fnac.com/SearchResult/ResultList.aspx?Search="+s],["Amazon.fr","https://www.amazon.fr/s?k="+s+"+manga"],["Manga Plus","https://mangaplus.shueisha.co.jp/search_result?keyword="+s]]
-     :[["Crunchyroll","https://www.crunchyroll.com/fr/search?q="+s],["ADN","https://animationdigitalnetwork.com/video/recherche?q="+s],["Netflix","https://www.netflix.com/search?q="+s],["Disney+","https://www.disneyplus.com/fr-fr/search?q="+s],["Prime Video","https://www.primevideo.com/search/?phrase="+s]]).map(([k,u])=>`<a class="pill" href="${u}" target="_blank" rel="noopener">${k}</a>`).join("")}</div>
+  else if(tab==="liens"){const o=(m.externalLinks||[]).filter(x=>x.type!=="STREAMING"&&!x.isDisabled);
+   box.innerHTML=`<h2 style="margin-top:0">${isM?"Lire légalement":"Regarder légalement"}</h2>${stream.length?`<div class="row">${stream.map(x=>`<a class="btn" href="${esc(x.url)}" target="_blank" rel="noopener">${esc(x.site)}${x.language?` <span class="xs mu">${esc(LANG[x.language]||x.language)}</span>`:""}</a>`).join("")}</div><p class="xs mu">Liens officiels référencés par AniList. La langue indiquée est celle de la plateforme ; un titre peut ne pas être disponible dans tous les pays.</p>`:`<div class="empty">Aucune plateforme officielle n'est référencée pour ce titre.</div>`}
     ${o.length?`<h2>Sites officiels & réseaux</h2><div class="row">${o.map(x=>`<a class="pill" href="${esc(x.url)}" target="_blank" rel="noopener">${esc(x.site)}</a>`).join("")}</div>`:""}`}}
 
 async function notesTab(m,box){const isM=m.type==="MANGA",k=isM?"manga":"anime";
   const s=encodeURIComponent(m.title.romaji||title(m));
-  const cell=(name,val,sub,url)=>`<div class="note"><div class="sm mu">${name}</div><b>${val??"—"}</b><div class="xs mu">${sub||""}</div>${url?`<a href="${url}" target="_blank" rel="noopener">Voir sur ${name} →</a>`:""}</div>`;
-  const render=(mal,kit)=>{box.innerHTML=`<p class="mu sm" style="margin-top:0">Notes des membres de chaque site, ramenées sur 10.</p><div class="notes">
-   ${cell("AniList",m.averageScore?(m.averageScore/10).toFixed(1)+"/10":null,m.popularity?m.popularity.toLocaleString("fr-FR")+" membres":"",m.siteUrl)}
-   ${mal==="load"?cell("MyAnimeList","…","chargement"):mal?cell("MyAnimeList",mal.score?mal.score.toFixed(2)+"/10":null,[mal.scored_by?mal.scored_by.toLocaleString("fr-FR")+" votes":"",mal.rank?"classé #"+mal.rank:""].filter(Boolean).join(" · "),mal.url):cell("MyAnimeList",null,m.idMal?"note indisponible pour le moment":"pas de fiche",m.idMal?`https://myanimelist.net/${k}/${m.idMal}`:null)}
-   ${kit==="load"?cell("Kitsu","…","chargement"):kit?cell("Kitsu",kit.averageRating?(kit.averageRating/10).toFixed(1)+"/10":null,kit.userCount?(+kit.userCount).toLocaleString("fr-FR")+" membres":"",`https://kitsu.app/${k}/${kit.slug}`):cell("Kitsu",null,"pas de note")}
-   </div><h2>Autres avis</h2><div class="row">${[["Nautiljon (FR)","https://www.nautiljon.com/search.php?q="+s],["SensCritique (FR)","https://www.senscritique.com/search?query="+s],["IMDb","https://www.imdb.com/find/?q="+s],["Anime News Network","https://www.animenewsnetwork.com/search?q="+s]].map(([n,u])=>`<a class="pill" href="${u}" target="_blank" rel="noopener">${n}</a>`).join("")}</div>`};
+  const cell=(name,val,sub)=>`<div class="note"><div class="sm mu">${name}</div><b>${val}</b><div class="xs mu">${sub||""}</div></div>`;
+  const render=(mal,kit)=>{const c=[],pages=[];
+   if(m.averageScore)c.push(cell("AniList",(m.averageScore/10).toFixed(1)+"/10",m.popularity?m.popularity.toLocaleString("fr-FR")+" membres":""));
+   if(m.siteUrl)pages.push(["AniList",m.siteUrl]);
+   if(mal&&mal!=="load"&&mal.score)c.push(cell("MyAnimeList",mal.score.toFixed(2)+"/10",[mal.scored_by?mal.scored_by.toLocaleString("fr-FR")+" votes":"",mal.rank?"classé #"+mal.rank:""].filter(Boolean).join(" · ")));
+   if(m.idMal)pages.push(["MyAnimeList",`https://myanimelist.net/${k}/${m.idMal}`]);
+   if(kit&&kit!=="load"&&kit.averageRating)c.push(cell("Kitsu",(kit.averageRating/10).toFixed(1)+"/10",kit.userCount?(+kit.userCount).toLocaleString("fr-FR")+" membres":""));
+   if(kit&&kit!=="load"&&kit.slug)pages.push(["Kitsu",`https://kitsu.app/${k}/${encodeURIComponent(kit.slug)}`]);
+   const wait=mal==="load"||kit==="load";
+   box.innerHTML=`<p class="mu sm" style="margin-top:0">Notes données par les membres de chaque site, ramenées sur 10. Un site qui n'a pas de note pour ce titre n'est pas affiché.</p>
+    ${c.length?`<div class="notes">${c.join("")}</div>`:wait?"":`<div class="empty">Aucune note pour l'instant.</div>`}${wait?`<p class="xs mu">Chargement des autres sites…</p>`:""}
+    ${pages.length?`<h2>Fiches sur les autres sites</h2><div class="row">${pages.map(([n,u])=>`<a class="pill" href="${esc(u)}" target="_blank" rel="noopener">${n} →</a>`).join("")}</div>`:""}`};
   let mal="load",kit="load";render(mal,kit);
   const to=(p,ms)=>Promise.race([p,new Promise((_,r)=>setTimeout(()=>r(new Error("délai")),ms))]);
   const pm=m.idMal?to(fetch(`https://api.jikan.moe/v4/${k}/${m.idMal}`).then(r=>r.ok?r.json():null),8000).then(j=>j?.data||null).catch(()=>null):Promise.resolve(null);
@@ -367,7 +372,7 @@ async function recapTab(m,box){box.innerHTML=`<div class="load">Reconstitution d
   try{for(let i=0,c=chain[0];i<10;i++){const e=c.relations.edges.find(e=>e.relationType==="PREQUEL"&&okT(e.node));if(!e)break;c=await get(e.node.id);if(chain.some(x=>x.id===c.id))break;chain.unshift(c)}
    for(let i=0,c=chain[chain.length-1];i<10;i++){const e=c.relations.edges.find(e=>e.relationType==="SEQUEL"&&okT(e.node));if(!e)break;c=await get(e.node.id);if(chain.some(x=>x.id===c.id))break;chain.push(c)}}catch{}
   const L=chain.filter(safe),ci=L.findIndex(x=>x.id===m.id);
-  box.innerHTML=`<p class="mu sm" style="margin-top:0">${L.length>1?`Toute l'histoire dans l'ordre : ${L.length} parties. Les synopsis <b>après</b> celle-ci sont floutés pour éviter les spoilers (clique pour les lire).`:"Ce titre n'a pas de saison avant ou après : voici son histoire."} Synopsis officiels (en anglais, source AniList).</p>
+  box.innerHTML=`<p class="mu sm" style="margin-top:0">${L.length>1?`Toute l'histoire dans l'ordre : ${L.length} parties. Les synopsis <b>après</b> celle-ci sont floutés pour éviter les spoilers (clique pour les lire).`:"Aucune saison avant ou après n'est référencée pour ce titre : voici son histoire."} Synopsis en anglais (source AniList).</p>
   <div class="tl">${L.map((x,i)=>{M[x.id]=x;const after=i>ci;return`<div class="it ${i===ci?"cur":""}"><div class="row" style="gap:12px;align-items:flex-start">
     <a href="#/${x.type==="MANGA"?"manga":"anime"}/${x.id}"><img src="${esc(x.coverImage?.large||"")}" alt="" style="width:70px;aspect-ratio:2/3;object-fit:cover;border-radius:10px"></a>
     <div style="flex:1;min-width:240px"><div class="xs mu">Partie ${i+1} · ${esc([tr("format",x.format),dateOf(x.startDate),x.episodes?x.episodes+" ép.":x.chapters?x.chapters+" chap.":"",tr("status",x.status)].filter(Boolean).join(" · "))}</div>
