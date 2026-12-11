@@ -22,6 +22,6 @@ public class NotifyReceiver extends BroadcastReceiver {
         done.add(key);
         p.edit().putStringSet("done", done).apply();
         String t = i.getStringExtra("t");
-        Sched.show(c, code, t == null ? "Animeverse" : t, "L'épisode " + ep + " vient d'être diffusé au Japon.", "#/anime/" + id);
+        Sched.show(c, code, t == null ? "Animeverse" : t, String.format(Sched.L(c, "L'épisode %d vient d'être diffusé au Japon.", "Episode %d just aired in Japan.", "L'episodio %d è appena andato in onda in Giappone."), ep), "#/anime/" + id);
     }
 }

@@ -27,7 +27,7 @@ namespace Animeverse
         const string BridgeJs = @"(()=>{let n=0;const p={};
  window.chrome.webview.addEventListener('message',e=>{const d=e.data;if(d&&d.rid&&p[d.rid]){p[d.rid](d.res);delete p[d.rid]}});
  const call=(cmd,...a)=>new Promise(r=>{const rid='r'+(++n);p[rid]=r;window.chrome.webview.postMessage(JSON.stringify({rid,cmd,a}))});
- window.animeverseDesktop={sync:j=>call('sync',String(j)),status:()=>call('status'),test:()=>call('test'),autostart:o=>call('autostart',!!o),saveFile:(a,b,c)=>call('saveFile',String(a),String(b),String(c))};})();";
+ window.animeverseDesktop={sync:j=>call('sync',String(j)),status:()=>call('status'),test:()=>call('test'),autostart:o=>call('autostart',!!o),saveFile:(a,b,c)=>call('saveFile',String(a),String(b),String(c)),update:()=>call('update')};})();";
 
         public MainForm(AppCtx c, string hash)
         {
@@ -40,6 +40,7 @@ namespace Animeverse
             Rectangle wa = Screen.PrimaryScreen.WorkingArea;
             Size = new Size(Math.Min(1280, wa.Width - 60), Math.Min(860, wa.Height - 60));
             MinimumSize = new Size(380, 500);
+            if (Program.Test != "") { StartPosition = FormStartPosition.Manual; Location = new Point(-5000, -5000); ShowInTaskbar = false; } // essai : fenêtre hors de l'écran
             wv = new WebView2();
             wv.Dock = DockStyle.Fill;
             wv.DefaultBackgroundColor = ColorTranslator.FromHtml("#0e0f15");
@@ -112,10 +113,25 @@ namespace Animeverse
                 else if (cmd == "test") { ctx.TestNotif(); res = true; }
                 else if (cmd == "autostart") { ctx.SetAuto((bool)a[0]); res = ctx.IsAuto(); }
                 else if (cmd == "saveFile") res = SaveFile(a[0].ToString(), a[2].ToString());
+                else if (cmd == "update") res = await Task.Run(() => DownloadUpdate());
             }
             catch { res = false; }
             await Task.Yield();
             wv.CoreWebView2.PostWebMessageAsJson(js.Serialize(new Dictionary<string, object> { { "rid", m.ContainsKey("rid") ? m["rid"] : "" }, { "res", res } }));
+        }
+
+        // mise à jour : télécharge la nouvelle version (toujours depuis le site officiel) et la lance ; elle ferme celle-ci et se réinstalle
+        static bool DownloadUpdate()
+        {
+            try
+            {
+                string f = Path.Combine(Path.GetTempPath(), "Animeverse-update.exe");
+                using (System.Net.WebClient w = new System.Net.WebClient()) w.DownloadFile("https://soukoumi.github.io/animeverse/download/Animeverse.exe?v=" + DateTime.UtcNow.Ticks, f);
+                if (new FileInfo(f).Length < 100000) return false;
+                Process.Start(new ProcessStartInfo(f) { UseShellExecute = true });
+                return true;
+            }
+            catch { return false; }
         }
 
         bool SaveFile(string name, string text)

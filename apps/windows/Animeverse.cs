@@ -19,17 +19,18 @@ using Microsoft.Win32;
 [assembly: AssemblyTitle("Animeverse")]
 [assembly: AssemblyProduct("Animeverse")]
 [assembly: AssemblyDescription("Anime et manga : sorties, planning, favoris et notifications")]
-[assembly: AssemblyVersion("1.0.0.0")]
-[assembly: AssemblyFileVersion("1.0.0.0")]
+[assembly: AssemblyVersion("1.1.0.0")]
+[assembly: AssemblyFileVersion("1.1.0.0")]
 
 namespace Animeverse
 {
     static class Program
     {
-        public const string Version = "1.0.0";
+        public const string Version = "1.1.0";
         public static string Test = Environment.GetEnvironmentVariable("ANIMEVERSE_TEST") ?? "";
         public static string InstallDir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Programs", "Animeverse");
         public static string DataDir, BinDir, UiDir;
+        public static string Sfx { get { return Test != "" ? "-test" : ""; } }
 
         [STAThread]
         static void Main(string[] args)
@@ -42,7 +43,7 @@ namespace Animeverse
             if (!installed) { Install(exe); return; }
 
             bool created;
-            using (Mutex mx = new Mutex(true, "Animeverse-app-1", out created))
+            using (Mutex mx = new Mutex(true, "Animeverse-app-1" + Program.Sfx, out created))
             {
                 if (!created) { Signal(); return; }
                 BinDir = Path.Combine(Test != "" ? Test : InstallDir, "bin");
@@ -63,13 +64,13 @@ namespace Animeverse
         // ferme l'appli déjà lancée (mise à jour, désinstallation)
         public static void QuitRunning()
         {
-            try { using (EventWaitHandle ev = EventWaitHandle.OpenExisting("Animeverse-quit-1")) { ev.Set(); Thread.Sleep(2000); } } catch { }
+            try { using (EventWaitHandle ev = EventWaitHandle.OpenExisting("Animeverse-quit-1" + Program.Sfx)) { ev.Set(); Thread.Sleep(2000); } } catch { }
         }
 
         // une 2e ouverture (raccourci) : réveille la fenêtre de l'appli déjà lancée
         static void Signal()
         {
-            try { using (EventWaitHandle ev = EventWaitHandle.OpenExisting("Animeverse-show-1")) ev.Set(); } catch { }
+            try { using (EventWaitHandle ev = EventWaitHandle.OpenExisting("Animeverse-show-1" + Program.Sfx)) ev.Set(); } catch { }
         }
 
         // fichiers embarqués (moteur WebView2 + interface) copiés dans bin\ à chaque nouvelle version
@@ -96,6 +97,8 @@ namespace Animeverse
             try
             {
                 Directory.CreateDirectory(InstallDir);
+                // l'ancien petit programme « Animeverse-Windows » est remplacé par cette appli : on le ferme
+                foreach (Process old in Process.GetProcessesByName("Animeverse-Windows")) { try { old.Kill(); old.WaitForExit(3000); } catch { } }
                 string dst = Path.Combine(InstallDir, "Animeverse.exe");
                 for (int i = 0; ; i++)
                 {
@@ -210,14 +213,23 @@ namespace Animeverse
             m.Items.Add(autoItem);
             m.Items.Add(new ToolStripSeparator());
             m.Items.Add("Quitter", null, delegate { Quit(); });
-            m.Opening += delegate { autoItem.Checked = IsAuto(); UpdateNext(); };
+            ToolStripItem chk = m.Items[3], tst = m.Items[4], quit = m.Items[m.Items.Count - 1];
+            m.Opening += delegate
+            {
+                open.Text = L("Ouvrir Animeverse", "Open Animeverse", "Apri Animeverse");
+                chk.Text = L("Vérifier maintenant", "Check now", "Controlla ora");
+                tst.Text = L("Tester une notification", "Test a notification", "Prova una notifica");
+                autoItem.Text = L("Lancer au démarrage de Windows", "Start with Windows", "Avvia con Windows");
+                quit.Text = L("Quitter", "Quit", "Esci");
+                autoItem.Checked = IsAuto(); UpdateNext();
+            };
             tray.ContextMenuStrip = m;
 
             // une 2e ouverture de l'appli réveille cette fenêtre
-            EventWaitHandle showEv = new EventWaitHandle(false, EventResetMode.AutoReset, "Animeverse-show-1");
+            EventWaitHandle showEv = new EventWaitHandle(false, EventResetMode.AutoReset, "Animeverse-show-1" + Program.Sfx);
             Thread w = new Thread(delegate() { while (true) { showEv.WaitOne(); ui.Post(delegate { ShowWin(""); }, null); } });
             w.IsBackground = true; w.Start();
-            EventWaitHandle quitEv = new EventWaitHandle(false, EventResetMode.AutoReset, "Animeverse-quit-1");
+            EventWaitHandle quitEv = new EventWaitHandle(false, EventResetMode.AutoReset, "Animeverse-quit-1" + Program.Sfx);
             Thread q = new Thread(delegate() { quitEv.WaitOne(); ui.Post(delegate { Quit(); }, null); });
             q.IsBackground = true; q.Start();
 
@@ -275,6 +287,13 @@ namespace Animeverse
                 catch { }
             }
         }
+        // langue choisie dans l'appli (fr, en, it) pour les notifications et le menu
+        public string L(string fr, string en, string it)
+        {
+            string lg = "fr";
+            try { lock (lk) { Dictionary<string, object> d = js.Deserialize<Dictionary<string, object>>(syncJson); if (d != null && d.ContainsKey("lang") && d["lang"] != null) lg = d["lang"].ToString(); } } catch { }
+            return lg == "en" ? en : lg == "it" ? it : fr;
+        }
         static long Now() { return (long)(DateTime.UtcNow - new DateTime(1970, 1, 1)).TotalSeconds; }
 
         public bool IsAuto()
@@ -307,7 +326,7 @@ namespace Animeverse
                 tray.ShowBalloonTip(10000);
             }, null);
         }
-        public void TestNotif() { Notify("Animeverse", "Les notifications marchent ! Tu seras prévenu à chaque sortie d'épisode.", "#/appli"); }
+        public void TestNotif() { Notify("Animeverse", L("Les notifications marchent ! Tu seras prévenu à chaque sortie d'épisode.", "Notifications work! You'll be notified whenever an episode comes out.", "Le notifiche funzionano! Sarai avvisato a ogni uscita di un episodio."), "#/appli"); }
 
         public void Check()
         {
@@ -327,12 +346,12 @@ namespace Animeverse
             }
             if (hit.Count == 0) return;
             SaveAll();
-            if (hit.Count == 1) Notify(hit[0].t, "L'épisode " + hit[0].ep + " vient d'être diffusé au Japon.", "#/anime/" + hit[0].id);
+            if (hit.Count == 1) Notify(hit[0].t, string.Format(L("L'épisode {0} vient d'être diffusé au Japon.", "Episode {0} just aired in Japan.", "L'episodio {0} è appena andato in onda in Giappone."), hit[0].ep), "#/anime/" + hit[0].id);
             else
             {
                 StringBuilder sb = new StringBuilder();
-                foreach (Ev e in hit) sb.Append("• " + e.t + " — ép. " + e.ep + "\n");
-                Notify(hit.Count + " nouveaux épisodes diffusés au Japon", sb.ToString().Trim(), "#/planning?f=1");
+                foreach (Ev e in hit) sb.Append("• " + e.t + " — " + L("ép.", "ep.", "ep.") + " " + e.ep + "\n");
+                Notify(string.Format(L("{0} nouveaux épisodes diffusés au Japon", "{0} new episodes aired in Japan", "{0} nuovi episodi trasmessi in Giappone"), hit.Count), sb.ToString().Trim(), "#/planning?f=1");
             }
             UpdateNext();
         }
@@ -354,10 +373,10 @@ namespace Animeverse
         void UpdateNext()
         {
             Ev n = Next();
-            string when = n == null ? "" : DateTimeOffset.FromUnixTimeSeconds(n.at).LocalDateTime.ToString("ddd d MMM HH:mm", new System.Globalization.CultureInfo("fr-FR"));
+            string when = n == null ? "" : DateTimeOffset.FromUnixTimeSeconds(n.at).LocalDateTime.ToString("ddd d MMM HH:mm", new System.Globalization.CultureInfo(L("fr-FR", "en-GB", "it-IT")));
             ui.Post(delegate
             {
-                nextItem.Text = n == null ? "Aucun épisode prévu pour tes favoris" : "Prochain : " + Cut(n.t, 28) + " ép. " + n.ep + " — " + when;
+                nextItem.Text = n == null ? L("Aucun épisode prévu pour tes favoris", "No upcoming episode for your favorites", "Nessun episodio previsto per i preferiti") : L("Prochain : ", "Next: ", "Prossimo: ") + Cut(n.t, 28) + " " + L("ép.", "ep.", "ep.") + " " + n.ep + " — " + when;
                 nextItem.Enabled = n != null;
                 tray.Text = Cut(n == null ? "Animeverse" : "Animeverse — prochain : " + n.t + " ép. " + n.ep, 63);
             }, null);

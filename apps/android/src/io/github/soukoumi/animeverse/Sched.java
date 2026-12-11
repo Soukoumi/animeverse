@@ -33,6 +33,12 @@ final class Sched {
     private static final Object LOCK = new Object();
 
     static SharedPreferences prefs(Context c) { return c.getSharedPreferences("animeverse", Context.MODE_PRIVATE); }
+    /** Texte dans la langue choisie dans l'appli (fr, en, it). */
+    static String L(Context c, String fr, String en, String it) {
+        String lg = "fr";
+        try { lg = new JSONObject(prefs(c).getString("sync", "{}")).optString("lang", "fr"); } catch (Exception ignored) { }
+        return "en".equals(lg) ? en : "it".equals(lg) ? it : fr;
+    }
     static long now() { return System.currentTimeMillis() / 1000; }
 
     static void refreshAsync(final Context ctx, final Runnable done) {

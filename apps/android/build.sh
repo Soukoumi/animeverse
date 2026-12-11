@@ -20,8 +20,13 @@ cp ../../index.html ../../icon-192.png ../../icon-512.png build/assets/www/
 "$BT/d8.bat" --release --min-api 26 --lib "$JAR" --output build/dex $(find build/classes -name '*.class')
 python - <<'PY'
 import zipfile,shutil
-shutil.copy("build/base.apk","build/unsigned.apk")
-with zipfile.ZipFile("build/unsigned.apk","a",zipfile.ZIP_DEFLATED) as z: z.write("build/dex/classes.dex","classes.dex")
+# zip réécrit proprement : resources.arsc reste non compressé (exigé par Android 11+)
+src=zipfile.ZipFile("build/base.apk")
+with zipfile.ZipFile("build/unsigned.apk","w") as z:
+    for i in src.infolist():
+        n=zipfile.ZipInfo(i.filename,i.date_time); n.compress_type=zipfile.ZIP_STORED if i.filename=="resources.arsc" or i.filename.endswith(".png") else zipfile.ZIP_DEFLATED
+        z.writestr(n,src.read(i.filename))
+    z.write("build/dex/classes.dex","classes.dex",zipfile.ZIP_DEFLATED)
 PY
 "$BT/zipalign.exe" -f 4 build/unsigned.apk build/aligned.apk
 if [ ! -f "$KS" ]; then

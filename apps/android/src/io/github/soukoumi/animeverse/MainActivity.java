@@ -162,7 +162,16 @@ public class MainActivity extends Activity {
         @JavascriptInterface
         public String status() {
             if (!ours(pageUrl)) return "{}";
-            return "{\"app\":\"android\",\"v\":1,\"notif\":" + notifOk() + "}";
+            int v = 1;
+            try { v = getPackageManager().getPackageInfo(getPackageName(), 0).versionCode; } catch (Exception ignored) { }
+            return "{\"app\":\"android\",\"v\":" + v + ",\"notif\":" + notifOk() + "}";
+        }
+
+        /** Nouvelle version : le navigateur télécharge l'.apk depuis le site officiel, puis on l'ouvre pour mettre à jour. */
+        @JavascriptInterface
+        public void update() {
+            if (!ours(pageUrl)) return;
+            try { startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse("https://soukoumi.github.io/animeverse/download/Animeverse.apk"))); } catch (Exception ignored) { }
         }
 
         @JavascriptInterface
