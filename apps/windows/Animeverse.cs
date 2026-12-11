@@ -19,14 +19,14 @@ using Microsoft.Win32;
 [assembly: AssemblyTitle("Animeverse")]
 [assembly: AssemblyProduct("Animeverse")]
 [assembly: AssemblyDescription("Anime et manga : sorties, planning, favoris et notifications")]
-[assembly: AssemblyVersion("1.1.0.0")]
-[assembly: AssemblyFileVersion("1.1.0.0")]
+[assembly: AssemblyVersion("1.2.0.0")]
+[assembly: AssemblyFileVersion("1.2.0.0")]
 
 namespace Animeverse
 {
     static class Program
     {
-        public const string Version = "1.1.0";
+        public const string Version = "1.2.0";
         public static string Test = Environment.GetEnvironmentVariable("ANIMEVERSE_TEST") ?? "";
         public static string InstallDir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Programs", "Animeverse");
         public static string DataDir, BinDir, UiDir;

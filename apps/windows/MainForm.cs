@@ -39,7 +39,7 @@ namespace Animeverse
             StartPosition = FormStartPosition.CenterScreen;
             Rectangle wa = Screen.PrimaryScreen.WorkingArea;
             Size = new Size(Math.Min(1280, wa.Width - 60), Math.Min(860, wa.Height - 60));
-            MinimumSize = new Size(380, 500);
+            MinimumSize = new Size(960, 600);
             if (Program.Test != "") { StartPosition = FormStartPosition.Manual; Location = new Point(-5000, -5000); ShowInTaskbar = false; } // essai : fenêtre hors de l'écran
             wv = new WebView2();
             wv.Dock = DockStyle.Fill;
