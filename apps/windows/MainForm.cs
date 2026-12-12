@@ -107,8 +107,9 @@ namespace Animeverse
             cw.WebMessageReceived += OnMessage;
             cw.DocumentTitleChanged += delegate { Text = "Animeverse"; };
             if (Program.Test != "") cw.NavigationCompleted += async delegate { if (!testing) { testing = true; await SelfTest(); } };
-            cw.Navigate(Home + startHash);
+            cw.Navigate(Home + "?v=" + UiUpdate.Current + startHash);
         }
+        public void ReloadUi() { if (wv.CoreWebView2 != null) wv.CoreWebView2.Navigate(Home + "?v=" + UiUpdate.Current); }
 
         public void Go(string hash)
         {

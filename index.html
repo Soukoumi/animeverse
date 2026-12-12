@@ -1181,6 +1181,8 @@ $("#lang").value=LG;$("#lang").onchange=e=>{LS.set("av_lang",e.target.value);loc
 fixAll(document.body);new MutationObserver(ms=>{for(const m of ms){if(m.type==="characterData")fixText(m.target);else m.addedNodes.forEach(fixAll)}}).observe(document.body,{childList:true,subtree:true,characterData:true});
 // appli : une nouvelle version est en ligne ? (vérifié à l'ouverture puis toutes les 6 h)
 const newer=(a,b)=>{const x=String(a).split(".").map(Number),y=String(b).split(".").map(Number);for(let i=0;i<Math.max(x.length,y.length);i++)if((y[i]||0)!==(x[i]||0))return(y[i]||0)>(x[i]||0);return false};
+// version de l'interface : à augmenter à chaque changement, puis lancer apps/publier-ui.py (les applis se mettent à jour toutes seules)
+const VERSION="1.13.0";
 async function checkUpdate(manual){if(!APPMODE)return;try{
   const st=APPMODE==="windows"?await animeverseDesktop.status():JSON.parse(AnimeverseApp.status());
   const v=await fetch("https://soukoumi.github.io/animeverse/version.json?t="+Date.now(),{cache:"no-store"}).then(r=>r.json()),nw=v[APPMODE];

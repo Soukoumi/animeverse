@@ -73,7 +73,8 @@ public class MainActivity extends Activity {
                 if (!HOST.equals(u.getHost())) return null;
                 String path = u.getPath() == null || u.getPath().equals("/") ? "/index.html" : u.getPath();
                 try {
-                    InputStream in = getAssets().open("www" + path);
+                    InputStream in = path.equals("/index.html") && UiUpdate.useDownloaded(MainActivity.this)
+                        ? new java.io.FileInputStream(UiUpdate.file(MainActivity.this)) : getAssets().open("www" + path);
                     String mime = path.endsWith(".html") ? "text/html" : path.endsWith(".png") ? "image/png" : path.endsWith(".json") ? "application/json" : path.endsWith(".js") ? "text/javascript" : "application/octet-stream";
                     return new WebResourceResponse(mime, "UTF-8", in);
                 } catch (Exception e) {
@@ -110,14 +111,69 @@ public class MainActivity extends Activity {
             }
         });
 
-        String hash = getIntent().getStringExtra("hash");
-        if (b != null) wv.restoreState(b);
-        else wv.loadUrl(HOME + (hash != null ? hash : ""));
+        startHash = getIntent().getStringExtra("hash");
+        if (b != null) { opened = true; wv.restoreState(b); }
+        else openWithUpdate();
 
         Sched.channel(this);
         if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED)
             requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, 1);
         Sched.refreshAsync(this, null);
+    }
+
+    private String startHash;
+    private boolean opened;
+
+    /** Écran de chargement (la fleur tourne) pendant la mise à jour automatique, puis l'interface. */
+    private void openWithUpdate() {
+        final Splash sp = new Splash(this, t("Recherche de mises à jour…", "Checking for updates…", "Ricerca aggiornamenti…"));
+        root.addView(sp, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        final long t0 = System.currentTimeMillis();
+        final android.content.Context app = getApplicationContext();
+        new Thread(new Runnable() { public void run() {
+            UiUpdate.run(app, new Runnable() { public void run() { sp.say(t("Mise à jour…", "Updating…", "Aggiornamento…")); } });
+            final long left = Math.max(0, 1100 - (System.currentTimeMillis() - t0));
+            root.postDelayed(new Runnable() { public void run() {
+                if (isFinishing() || isDestroyed()) return;
+                opened = true;
+                wv.loadUrl(HOME + (startHash != null ? startHash : ""));
+                root.postDelayed(new Runnable() { public void run() { root.removeView(sp); } }, 500);
+            } }, left);
+        } }).start();
+    }
+
+    /** Langue choisie dans l'appli (sinon français). */
+    private String t(String fr, String en, String it) {
+        String lg = "fr";
+        try { lg = new org.json.JSONObject(Sched.prefs(this).getString("sync", "{}")).optString("lang", "fr"); } catch (Exception ignored) { }
+        return lg.equals("en") ? en : lg.equals("it") ? it : fr;
+    }
+
+    /** La fleur de l'icône, qui tourne. */
+    static class Splash extends View {
+        private final android.graphics.Paint p = new android.graphics.Paint(1);
+        private final long t0 = System.currentTimeMillis();
+        private volatile String msg;
+        Splash(android.content.Context c, String m) { super(c); msg = m; setBackgroundColor(Color.parseColor("#0e0f15")); setClickable(true); }
+        void say(String s) { msg = s; postInvalidate(); }
+        @Override
+        protected void onDraw(android.graphics.Canvas g) {
+            float d = getResources().getDisplayMetrics().density, R = 72 * d, cx = getWidth() / 2f, cy = getHeight() / 2f - 20 * d;
+            double s = (System.currentTimeMillis() - t0) / 1000.0;
+            g.save(); g.translate(cx, cy); g.rotate((float) (s * 140 + 28 * Math.sin(s * 4)));
+            for (int pass = 0; pass < 2; pass++) { // liseré rose derrière, pétales clairs devant
+                p.setColor(pass == 0 ? 0xffff5c8a : 0xfffff0f4);
+                for (int i = 0; i < 5; i++) {
+                    double a = Math.toRadians(-90 + 72 * i);
+                    g.drawCircle((float) Math.cos(a) * R * .65f, (float) Math.sin(a) * R * .65f, R * .62f + (pass == 0 ? 4 * d : 0), p);
+                }
+            }
+            p.setColor(0xffffc450); g.drawCircle(0, 0, R * .34f, p);
+            g.restore();
+            p.setColor(0xffbebec8); p.setTextSize(15 * d); p.setTextAlign(android.graphics.Paint.Align.CENTER); p.setFakeBoldText(true);
+            g.drawText(msg, cx, cy + 140 * d, p);
+            postInvalidateOnAnimation();
+        }
     }
 
     static boolean ours(String u) { return u != null && u.startsWith("https://" + HOST + "/"); }
@@ -126,7 +182,8 @@ public class MainActivity extends Activity {
     protected void onNewIntent(Intent i) {
         super.onNewIntent(i);
         String hash = i.getStringExtra("hash");
-        if (hash != null) wv.evaluateJavascript("location.hash=" + org.json.JSONObject.quote(hash), null);
+        if (hash != null && !opened) startHash = hash;
+        else if (hash != null) wv.evaluateJavascript("location.hash=" + org.json.JSONObject.quote(hash), null);
     }
 
     @Override

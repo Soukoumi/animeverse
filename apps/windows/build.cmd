@@ -13,4 +13,4 @@ set ROOT=%~dp0..\..
  /resource:"%ROOT%\index.html",av/ui/index.html ^
  /resource:"%ROOT%\icon-192.png",av/ui/icon-192.png ^
  /resource:"%ROOT%\icon-512.png",av/ui/icon-512.png ^
- Animeverse.cs MainForm.cs
+ Animeverse.cs MainForm.cs Update.cs

@@ -21,14 +21,14 @@ using Microsoft.Win32;
 [assembly: AssemblyCompany("Saucissonuwu")]
 [assembly: AssemblyCopyright("Saucissonuwu - https://soukoumi.github.io/animeverse/")]
 [assembly: AssemblyDescription("Anime et manga : sorties, planning, favoris et notifications")]
-[assembly: AssemblyVersion("1.12.0.0")]
-[assembly: AssemblyFileVersion("1.12.0.0")]
+[assembly: AssemblyVersion("1.13.0.0")]
+[assembly: AssemblyFileVersion("1.13.0.0")]
 
 namespace Animeverse
 {
     static class Program
     {
-        public const string Version = "1.12.0";
+        public const string Version = "1.13.0";
         public static string Test = Environment.GetEnvironmentVariable("ANIMEVERSE_TEST") ?? "";
         public static string InstallDir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Programs", "Animeverse");
         public static string DataDir, BinDir, UiDir;
@@ -90,6 +90,7 @@ namespace Animeverse
                 Directory.CreateDirectory(Path.GetDirectoryName(dst));
                 using (Stream s = a.GetManifestResourceStream(r)) using (FileStream f = File.Create(dst)) s.CopyTo(f);
             }
+            File.WriteAllText(Path.Combine(BinDir, "ui-version.txt"), Version); // interface embarquée
             File.WriteAllText(vf, Version);
         }
 
@@ -241,12 +242,44 @@ namespace Animeverse
             tick.Start();
             Check();
             Refresh(false);
-            if (!hidden) ShowWin("");
-            else if (settings.ContainsKey("social"))
+            // pendant que l'appli reste à côté de l'horloge : mises à jour cherchées toutes les 30 min, seulement fenêtre fermée
+            System.Windows.Forms.Timer up = new System.Windows.Forms.Timer();
+            up.Interval = 30 * 60 * 1000;
+            up.Tick += async delegate
+            {
+                if (!ready || (form != null && !form.IsDisposed && form.Visible)) return;
+                bool did = await System.Threading.Tasks.Task.Run(() => UiUpdate.Run(delegate { }));
+                if (did && form != null && !form.IsDisposed && !form.Visible) form.ReloadUi();
+            };
+            up.Start();
+
+            if (hidden) OpenHidden(); else OpenSplash();
+        }
+        bool ready; string want;
+        // à l'ouverture : petite fenêtre de chargement, mise à jour automatique, puis l'appli
+        async void OpenSplash()
+        {
+            Splash sp = new Splash(L("Recherche de mises à jour…", "Checking for updates…", "Ricerca aggiornamenti…")); sp.Show();
+            DateTime t0 = DateTime.UtcNow;
+            await System.Threading.Tasks.Task.Run(() => UiUpdate.Run(delegate(string v) { ui.Post(delegate { if (!sp.IsDisposed) sp.Say(L("Mise à jour ", "Updating to ", "Aggiornamento ") + v + "…"); }, null); }));
+            sp.Say(L("Ouverture…", "Opening…", "Apertura…"));
+            int left = 1300 - (int)(DateTime.UtcNow - t0).TotalMilliseconds;
+            if (left > 0) await System.Threading.Tasks.Task.Delay(left);
+            ready = true; ShowWin(want ?? "");
+            sp.Close();
+        }
+        // au démarrage de Windows : pareil, mais sans rien afficher
+        async void OpenHidden()
+        {
+            await System.Threading.Tasks.Task.Delay(10000);
+            await System.Threading.Tasks.Task.Run(() => UiUpdate.Run(delegate { }));
+            ready = true;
+            if (want != null) { ShowWin(want); return; }
+            if (settings.ContainsKey("social"))
             {
                 // démarré avec Windows et connecté : on charge la page en cachette pour être prévenu des demandes d'amis
                 System.Windows.Forms.Timer bg = new System.Windows.Forms.Timer();
-                bg.Interval = 20000;
+                bg.Interval = 8000;
                 bg.Tick += delegate { bg.Stop(); bg.Dispose(); StartBackground(); };
                 bg.Start();
             }
@@ -273,6 +306,7 @@ namespace Animeverse
         // ---------- fenêtre (créée seulement quand on l'ouvre : au démarrage de Windows, seule l'icône tourne)
         public void ShowWin(string hash)
         {
+            if (!ready) { want = hash; return; } // mise à jour en cours : s'ouvre juste après
             if (form == null || form.IsDisposed) { form = new MainForm(this, hash); form.Show(); }
             else
             {
