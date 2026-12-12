@@ -116,8 +116,6 @@ namespace Animeverse
                 try { Directory.Delete(Path.Combine(InstallDir, "bin"), true); } catch { }
                 Shortcut(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Programs), "Animeverse.lnk"), dst);
                 Shortcut(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory), "Animeverse.lnk"), dst);
-                using (RegistryKey k = Registry.CurrentUser.CreateSubKey(@"Software\Microsoft\Windows\CurrentVersion\Run"))
-                    k.SetValue("Animeverse", "\"" + dst + "\" --hidden");
                 // désinstallation propre depuis « Applications installées » de Windows
                 using (RegistryKey k = Registry.CurrentUser.CreateSubKey(@"Software\Microsoft\Windows\CurrentVersion\Uninstall\Animeverse"))
                 {
