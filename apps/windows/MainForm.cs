@@ -18,7 +18,7 @@ namespace Animeverse
         const string Host = "app.animeverse";
         const string Home = "https://" + Host + "/index.html";
         readonly AppCtx ctx;
-        readonly WebView2 wv;
+        WebView2 wv;
         readonly JavaScriptSerializer js = new JavaScriptSerializer();
         bool reallyClose;
         string startHash;
@@ -42,10 +42,7 @@ namespace Animeverse
             MinimumSize = new Size(960, 600);
             if (Program.Test == "") WindowState = FormWindowState.Maximized; // toujours en grand
             if (Program.Test != "") { StartPosition = FormStartPosition.Manual; Location = new Point(-5000, -5000); ShowInTaskbar = false; } // essai : fenêtre hors de l'écran
-            wv = new WebView2();
-            wv.Dock = DockStyle.Fill;
-            wv.DefaultBackgroundColor = ColorTranslator.FromHtml("#0e0f15");
-            Controls.Add(wv);
+            NewView();
             Load += async delegate { if (!Background && ctx.GetFlag("full")) SetFull(true); if (inited) return; inited = true; await Init(); };
             FormClosing += delegate(object s, FormClosingEventArgs e)
             {
@@ -53,7 +50,19 @@ namespace Animeverse
                 e.Cancel = true; Hide(); ctx.FormClosedToTray(); // fermer = l'appli reste à côté de l'horloge
             };
         }
-        bool inited, full;
+        bool inited, full, loader;
+        int crashes; DateTime crashAt;
+        // zone d'affichage neuve : au départ, et chaque fois que le moteur WebView2 a raté son démarrage ou s'est arrêté
+        void NewView()
+        {
+            WebView2 old = wv;
+            wv = new WebView2();
+            wv.Dock = DockStyle.Fill;
+            wv.DefaultBackgroundColor = ColorTranslator.FromHtml("#0e0f15");
+            Controls.Add(wv);
+            if (old != null) { Controls.Remove(old); try { old.Dispose(); } catch { } }
+        }
+        CoreWebView2 Core { get { try { return wv.CoreWebView2; } catch { return null; } } } // null si le moteur est arrêté
         // F11 : plein écran sans bordure (par-dessus la barre des tâches), F11 ou Échap pour sortir
         public void SetFull(bool on)
         {
@@ -80,17 +89,30 @@ namespace Animeverse
 
         async Task Init()
         {
-            try
+            for (int n = 0; ; n++)
             {
-                CoreWebView2Environment.SetLoaderDllFolderPath(Program.BinDir);
-                CoreWebView2Environment env = await CoreWebView2Environment.CreateAsync(null, Path.Combine(Program.DataDir, "WebView2"), null);
-                await wv.EnsureCoreWebView2Async(env);
-            }
-            catch (Exception e)
-            {
-                MessageBox.Show("Le moteur d'affichage Microsoft Edge WebView2 est introuvable. Il est inclus dans Windows 11 ; sur Windows 10, installe « WebView2 Runtime » depuis le site de Microsoft.\n\n" + e.Message,
-                    "Animeverse", MessageBoxButtons.OK, MessageBoxIcon.Error);
-                return;
+                Exception err;
+                try
+                {
+                    if (!loader) { CoreWebView2Environment.SetLoaderDllFolderPath(Program.BinDir); loader = true; } // une seule fois par lancement
+                    CoreWebView2Environment env = await CoreWebView2Environment.CreateAsync(null, Path.Combine(Program.DataDir, "WebView2"), null);
+                    await wv.EnsureCoreWebView2Async(env);
+                    break;
+                }
+                catch (Exception e) { err = e; }
+                if (IsDisposed || reallyClose) return;
+                bool missing = err is WebView2RuntimeNotFoundException;
+                if (missing || n >= 7) // le moteur peut rater son démarrage de temps en temps : on réessaie avant de déranger
+                {
+                    if (Program.Test != "") Environment.Exit(3);
+                    string t = missing ? "Il manque Microsoft Edge WebView2, le moteur d'affichage d'Animeverse. Installe « WebView2 Runtime » depuis le site de Microsoft, puis réessaie."
+                        : "L'affichage d'Animeverse n'arrive pas à démarrer. Réessaie ; si ça continue, redémarre le PC.";
+                    if (MessageBox.Show(this, t + "\n\n" + err.Message, "Animeverse", MessageBoxButtons.RetryCancel, MessageBoxIcon.Error) != DialogResult.Retry) { ctx.Quit(); return; }
+                    n = -1;
+                }
+                await Task.Delay(500 + 400 * Math.Max(0, n));
+                if (IsDisposed || reallyClose) return;
+                NewView();
             }
             CoreWebView2 cw = wv.CoreWebView2;
             cw.SetVirtualHostNameToFolderMapping(Host, Program.UiDir, CoreWebView2HostResourceAccessKind.Allow);
@@ -105,15 +127,31 @@ namespace Animeverse
                 if (!e.Uri.StartsWith("https://" + Host + "/")) { e.Cancel = true; OpenExternal(e.Uri); }
             };
             cw.WebMessageReceived += OnMessage;
+            cw.ProcessFailed += delegate(object s, CoreWebView2ProcessFailedEventArgs e)
+            {
+                CoreWebView2ProcessFailedKind k = e.ProcessFailedKind;
+                if (k != CoreWebView2ProcessFailedKind.BrowserProcessExited && k != CoreWebView2ProcessFailedKind.RenderProcessExited) return; // les autres repartent tout seuls
+                if ((DateTime.UtcNow - crashAt).TotalMinutes > 2) crashes = 0;
+                crashAt = DateTime.UtcNow;
+                if (reallyClose || ++crashes > 6) return;
+                BeginInvoke(new Action(async delegate
+                {
+                    if (IsDisposed || reallyClose) return;
+                    if (k == CoreWebView2ProcessFailedKind.RenderProcessExited) { ReloadUi(); return; }
+                    NewView();
+                    await Task.Delay(400);
+                    if (!IsDisposed && !reallyClose) await Init();
+                }));
+            };
             cw.DocumentTitleChanged += delegate { Text = "Animeverse"; };
             if (Program.Test != "") cw.NavigationCompleted += async delegate { if (!testing) { testing = true; await SelfTest(); } };
             cw.Navigate(Home + "?v=" + UiUpdate.Current + startHash);
         }
-        public void ReloadUi() { if (wv.CoreWebView2 != null) wv.CoreWebView2.Navigate(Home + "?v=" + UiUpdate.Current); }
+        public void ReloadUi() { if (Core != null) Core.Navigate(Home + "?v=" + UiUpdate.Current); }
 
         public void Go(string hash)
         {
-            if (wv.CoreWebView2 != null) wv.CoreWebView2.ExecuteScriptAsync("location.hash=" + js.Serialize(hash));
+            if (Core != null) Core.ExecuteScriptAsync("location.hash=" + js.Serialize(hash));
             else startHash = hash;
         }
 
@@ -145,7 +183,7 @@ namespace Animeverse
             }
             catch { res = false; }
             await Task.Yield();
-            wv.CoreWebView2.PostWebMessageAsJson(js.Serialize(new Dictionary<string, object> { { "rid", m.ContainsKey("rid") ? m["rid"] : "" }, { "res", res } }));
+            if (Core != null) Core.PostWebMessageAsJson(js.Serialize(new Dictionary<string, object> { { "rid", m.ContainsKey("rid") ? m["rid"] : "" }, { "res", res } }));
         }
 
         // mise à jour : le navigateur télécharge la nouvelle version depuis le site officiel, la personne l'ouvre elle-même

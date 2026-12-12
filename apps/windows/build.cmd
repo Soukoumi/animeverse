@@ -4,7 +4,7 @@ rem Il faut le SDK WebView2 (NuGet Microsoft.Web.WebView2) décompressé dans %W
 cd /d "%~dp0"
 if "%WV2%"=="" set WV2=%USERPROFILE%\dev\webview2\pkg
 set ROOT=%~dp0..\..
-"%WINDIR%\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /nologo /target:winexe /optimize+ /codepage:65001 /win32icon:icon.ico /out:Animeverse.exe ^
+"%WINDIR%\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /nologo /target:winexe /optimize+ /codepage:65001 /win32icon:icon.ico /win32manifest:app.manifest /out:Animeverse.exe ^
  /r:System.Web.Extensions.dll /r:System.Windows.Forms.dll /r:System.Drawing.dll ^
  /r:"%WV2%\lib\net462\Microsoft.Web.WebView2.Core.dll" /r:"%WV2%\lib\net462\Microsoft.Web.WebView2.WinForms.dll" ^
  /resource:"%WV2%\lib\net462\Microsoft.Web.WebView2.Core.dll",av/Microsoft.Web.WebView2.Core.dll ^
