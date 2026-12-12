@@ -364,7 +364,7 @@ async function cRender(){const box=$("#acct");if(!box)return;
     const nb=$("#cnpb");if(nb)nb.onclick=async()=>{try{await U.linkWithCredential(u,U.EmailAuthProvider.credential(u.email,$("#cnp").value));toast("✅ "+tx("Mot de passe enregistré : tu peux te connecter dans les applis."));cRender()}catch(e){toast(esc(cErr(e)))}};
     return}
   box.innerHTML=`<p class="sm" style="margin-top:0">Connecte-toi pour retrouver tes favoris, ton suivi et ton profil sur tous tes appareils, et pour ajouter des amis.</p>
-   ${APPMODE?`<p class="xs mu">Dans l'appli, connecte-toi avec ton e-mail. Tu as créé ton compte avec Google ? Va sur le site, page Profil, et choisis un mot de passe.</p>`:`<button class="btn pr" id="cg">Continuer avec Google</button><div class="xs mu" style="margin:12px 0 8px">ou avec ton e-mail</div>`}
+   <button class="btn pr" id="cg">Continuer avec Google</button><div class="xs mu" style="margin:12px 0 8px">ou avec ton e-mail</div>
    <form id="cf" class="row" style="gap:8px"><input type="email" id="ce" autocomplete="email" placeholder="Adresse e-mail" required style="${INP}"><input type="password" id="cp" autocomplete="current-password" placeholder="Mot de passe" required minlength="6" style="${INP}">
     <button class="btn pr">Se connecter</button><button class="btn" type="button" id="cup">Créer un compte</button></form>
    <button type="button" id="cfg" class="sm" style="margin-top:10px;background:none;border:0;padding:0;color:var(--ac);cursor:pointer">Mot de passe oublié ?</button>`;
@@ -373,7 +373,31 @@ async function cRender(){const box=$("#acct");if(!box)return;
   $("#cf").onsubmit=e=>{e.preventDefault();go(()=>U.signInWithEmailAndPassword(auth,em(),pw()))};
   $("#cup").onclick=()=>{if($("#cf").reportValidity())go(()=>U.createUserWithEmailAndPassword(auth,em(),pw()))};
   $("#cfg").onclick=async()=>{if(!em())return toast(tx("Écris d'abord ton adresse e-mail."));try{await U.sendPasswordResetEmail(auth,em());toast(tx("Si un compte existe avec cet e-mail, tu vas recevoir un lien pour changer ton mot de passe (regarde aussi les spams)."),10000)}catch(e){toast(esc(cErr(e)))}};
-  const cg=$("#cg");if(cg)cg.onclick=()=>go(()=>U.signInWithPopup(auth,new U.GoogleAuthProvider()))}
+  const cg=$("#cg");if(cg)cg.onclick=()=>APPMODE?appGoogle():go(()=>U.signInWithPopup(auth,new U.GoogleAuthProvider()))}
+// connexion Google dans les applis : Google refuse les fenêtres intégrées, on passe par le navigateur.
+// L'appli ouvre le site avec un code secret ; le site y dépose la connexion (links/<code>) ; l'appli la récupère puis l'efface.
+function appGoogle(){const{U,auth,S,db}=FBX,c=[...crypto.getRandomValues(new Uint8Array(20))].map(b=>b.toString(16).padStart(2,"0")).join(""),pin=String(1000+crypto.getRandomValues(new Uint16Array(1))[0]%9000),
+  url=`https://soukoumi.github.io/animeverse/#/lien/${c}/${pin}`,d=document.createElement("div");d.className="modal";
+  d.innerHTML=`<div class="panel" style="text-align:center"><h2 style="margin-top:0">Connexion avec Google</h2><p class="sm">Ton navigateur s'ouvre : connecte-toi avec Google, puis reviens ici.</p>
+   <p class="sm mu" style="margin-bottom:4px">Vérifie que le navigateur affiche ce code :</p><div style="font-size:34px;font-weight:800;letter-spacing:.2em;margin-bottom:14px">${pin}</div><div class="sm mu" id="lgst">En attente…</div>
+   <div class="row" style="justify-content:center;margin-top:14px"><button class="btn" id="lgre">Rouvrir le navigateur</button><button class="btn" id="lgno">Annuler</button></div></div>`;
+  document.body.append(d);const open=()=>{if(APPMODE==="android")location.href=url;else window.open(url,"_blank")};open();
+  let stop=false;const end=()=>{stop=true;d.remove()},t0=Date.now();d.querySelector("#lgno").onclick=end;d.querySelector("#lgre").onclick=open;
+  (async function poll(){if(stop)return;if(Date.now()-t0>6e5){toast("Connexion trop longue, réessaie.");return end()}
+    try{const s=await S.getDoc(S.doc(db,"links",c));if(stop)return;if(s.exists()){const x=s.data();S.deleteDoc(S.doc(db,"links",c)).catch(()=>{});d.querySelector("#lgst").textContent="Connexion…";
+      await U.signInWithCredential(auth,U.GoogleAuthProvider.credential(x.t));toast("✅ "+tx("Connecté ! Tes données se synchronisent."));return end()}}
+    catch(e){if(!/unavailable|offline|network/.test(String(e?.code||e?.message))){toast(esc(cErr(e)));return end()}}
+    setTimeout(poll,2000)})()}
+// page ouverte dans le navigateur par l'appli
+async function lien([c,pin]){if(!/^[0-9a-f]{40}$/.test(c||"")||!/^\d{4}$/.test(pin||"")){app.innerHTML=`<div class="empty">Lien invalide.</div>`;return}
+  await fbLoad();app.innerHTML=`<div class="panel" style="max-width:440px;margin:30px auto;text-align:center"><h1 style="margin-top:0">Connecter l'appli Animeverse</h1><p>Ton appli Animeverse doit afficher le code :</p>
+   <div style="font-size:40px;font-weight:800;letter-spacing:.2em;margin:6px 0 16px">${esc(pin)}</div>
+   <p class="sm mu">Si ce n'est pas le cas, ou si tu n'as pas demandé à te connecter, ferme cette page : quelqu'un essaie peut-être d'accéder à ton compte.</p>
+   <button class="btn pr" id="lkgo">C'est bien mon code : continuer avec Google</button><div id="lkst" class="sm" style="margin-top:14px"></div></div>`;
+  $("#lkgo").onclick=async()=>{const b=$("#lkgo"),{U,auth,S,db}=FBX;b.disabled=true;try{const r=await U.signInWithPopup(auth,new U.GoogleAuthProvider()),cr=U.GoogleAuthProvider.credentialFromResult(r);
+      if(!cr?.idToken)throw Error("Google n'a pas renvoyé de connexion, réessaie.");await S.setDoc(S.doc(db,"links",c),{uid:r.user.uid,t:cr.idToken,at:Date.now()});
+      app.innerHTML=`<div class="empty"><div style="font-size:48px">✅</div><h2>C'est bon !</h2><div>Retourne dans l'appli Animeverse, la connexion se termine toute seule.</div><div class="sm mu">Tu peux fermer cette page.</div></div>`}
+    catch(e){b.disabled=false;$("#lkst").textContent=cErr(e)}}}
 
 // ---------- amis : chacun partage (s'il le veut) son pseudo, sa photo, ses favoris et son suivi ; on ajoute un ami avec son code
 const amis=()=>LS.get("av_amis",[]),amisOk=()=>amis().filter(x=>!x.pending);
@@ -1078,7 +1102,7 @@ function delAccount(u,pw){const{U,S,db}=FBX,d=document.createElement("div");d.cl
    <div class="row" style="margin-top:12px"><button class="btn" id="dok" style="background:#e5484d;color:#fff;border-color:#e5484d">Supprimer pour toujours</button><button class="btn" id="dno">Annuler</button></div></div>`;
   document.body.append(d);d.querySelector("#dno").onclick=()=>d.remove();
   d.querySelector("#dok").onclick=async e=>{e.target.disabled=true;try{
-    if(pw)await U.reauthenticateWithCredential(u,U.EmailAuthProvider.credential(u.email,d.querySelector("#dpw").value));else await U.reauthenticateWithPopup(u,new U.GoogleAuthProvider());
+    if(pw)await U.reauthenticateWithCredential(u,U.EmailAuthProvider.credential(u.email,d.querySelector("#dpw").value));else if(APPMODE)throw Error("Ton compte utilise Google : supprime-le depuis le site, dans ton navigateur.");else await U.reauthenticateWithPopup(u,new U.GoogleAuthProvider());
     if(cUnsub){cUnsub();cUnsub=null}clearTimeout(cPushT);cUser=null;
     await S.deleteDoc(S.doc(db,"pub",u.uid)).catch(()=>{});await S.deleteDoc(S.doc(db,"users",u.uid));await U.deleteUser(u);
     ["av_cuid","av_reqvu","av_ignore"].forEach(k=>localStorage.removeItem(k));cLast="";cPubLast="";
@@ -1124,7 +1148,7 @@ async function appli(){
     const items=d.Page.media.flatMap(m=>m.airingSchedule.nodes.map(e=>({id:m.id,t:title(m),ep:e.episode,at:e.airingAt,dur:m.duration})));
     if(!items.length)return toast("Aucun épisode à venir n'est annoncé pour tes favoris.");
     icsFile(items,"Animeverse favoris");toast("📅 "+tx("{0} épisodes : ouvre le fichier pour les ajouter à ton agenda.",items.length))}}
-const routes={"":async(a,q)=>{await home(a,q);homeExtras()},appli,categories,suivi,profil,quiz,retro,amis:amisPage,planning,saison,sorties,explorer:(a,q)=>explorer(a,q,"ANIME"),manga:(a,q)=>a[0]?fiche(a,q,"MANGA"):explorer(a,q,"MANGA"),anime:(a,q)=>fiche(a,q,"ANIME"),search,favoris,rappels};
+const routes={"":async(a,q)=>{await home(a,q);homeExtras()},appli,categories,suivi,profil,quiz,retro,amis:amisPage,lien,planning,saison,sorties,explorer:(a,q)=>explorer(a,q,"ANIME"),manga:(a,q)=>a[0]?fiche(a,q,"MANGA"):explorer(a,q,"MANGA"),anime:(a,q)=>fiche(a,q,"ANIME"),search,favoris,rappels};
 let seq=0;
 async function route(){const h=location.hash.slice(2),[p,qs]=h.split("?"),parts=p.split("/").filter(Boolean),r=parts.shift()||"",q=new URLSearchParams(qs||"");
   const my=++seq;$("#more").classList.remove("open");document.querySelectorAll("#nav a,#bnav a").forEach(a=>a.classList.toggle("on",a.getAttribute("href").slice(2).split("?")[0]===(r==="explorer"?"categories":r)));
