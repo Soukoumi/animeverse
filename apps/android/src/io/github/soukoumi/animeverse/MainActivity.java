@@ -84,6 +84,8 @@ public class MainActivity extends Activity {
             @Override
             public void onPageStarted(WebView v, String url, android.graphics.Bitmap f) { pageUrl = url; }
             @Override
+            public void onPageCommitVisible(WebView v, String url) { hideSplash(300); }
+            @Override
             public void doUpdateVisitedHistory(WebView v, String url, boolean reload) { pageUrl = url; }
         });
         wv.setWebChromeClient(new WebChromeClient() {
@@ -123,21 +125,32 @@ public class MainActivity extends Activity {
 
     private String startHash;
     private boolean opened;
+    private Splash splash;
+
+    /** L'écran de chargement reste jusqu'à ce que la page soit prête, puis s'efface en fondu. */
+    private void hideSplash(long delay) {
+        final Splash sp = splash;
+        if (sp == null || !opened) return;
+        root.postDelayed(new Runnable() { public void run() {
+            if (splash != sp) return;
+            splash = null;
+            sp.animate().alpha(0).setDuration(250).withEndAction(new Runnable() { public void run() { root.removeView(sp); } });
+        } }, delay);
+    }
 
     /** Écran de chargement (la fleur tourne) pendant la mise à jour automatique, puis l'interface. */
     private void openWithUpdate() {
-        final Splash sp = new Splash(this, t("Recherche de mises à jour…", "Checking for updates…", "Ricerca aggiornamenti…"));
+        final Splash sp = splash = new Splash(this, t("Recherche de mises à jour…", "Checking for updates…", "Ricerca aggiornamenti…"));
         root.addView(sp, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
-        final long t0 = System.currentTimeMillis();
         final android.content.Context app = getApplicationContext();
         new Thread(new Runnable() { public void run() {
             UiUpdate.run(app, new Runnable() { public void run() { sp.say(t("Mise à jour…", "Updating…", "Aggiornamento…")); } });
-            final long left = Math.max(0, 1100 - (System.currentTimeMillis() - t0));
+            final long left = sp.drawn == 0 ? 1100 : Math.max(0, 1100 - (System.currentTimeMillis() - sp.drawn));
             root.postDelayed(new Runnable() { public void run() {
                 if (isFinishing() || isDestroyed()) return;
                 opened = true;
                 wv.loadUrl(HOME + (startHash != null ? startHash : ""));
-                root.postDelayed(new Runnable() { public void run() { root.removeView(sp); } }, 500);
+                hideSplash(9000); // au pire, si la page ne finit pas de charger
             } }, left);
         } }).start();
     }
@@ -153,11 +166,13 @@ public class MainActivity extends Activity {
     static class Splash extends View {
         private final android.graphics.Paint p = new android.graphics.Paint(1);
         private final long t0 = System.currentTimeMillis();
+        volatile long drawn; // premier affichage réel
         private volatile String msg;
         Splash(android.content.Context c, String m) { super(c); msg = m; setBackgroundColor(Color.parseColor("#0e0f15")); setClickable(true); }
         void say(String s) { msg = s; postInvalidate(); }
         @Override
         protected void onDraw(android.graphics.Canvas g) {
+            if (drawn == 0) drawn = System.currentTimeMillis();
             float d = getResources().getDisplayMetrics().density, R = 72 * d, cx = getWidth() / 2f, cy = getHeight() / 2f - 20 * d;
             double s = (System.currentTimeMillis() - t0) / 1000.0;
             g.save(); g.translate(cx, cy); g.rotate((float) (s * 140 + 28 * Math.sin(s * 4)));
